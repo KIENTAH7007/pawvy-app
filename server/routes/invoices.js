@@ -55,17 +55,35 @@ module.exports = function(db) {
 
   // ── Vanillapup CN tier calculation ──────────────────────────────
   function calcVanillapupCN(partner_id, periodStart, periodEnd) {
+    // Base = the Amount Due of the partner's invoices dated in the prior month
+    // (Nov 2026 fix). Amount Due already has any extra credit lines you added on
+    // an invoice taken off, so a credit given once is not rebated again. Shipping
+    // charged is left out so the rebate is only on goods. Based on the invoice
+    // date, the same as the SOA itself. (Previously this summed recorded sales at
+    // full price, which ignored invoice-level credits.)
     const row = db.queryOne(`
-      SELECT COALESCE(SUM(qty * unit_price - platform_fee_amt), 0) AS total
-      FROM sales
-      WHERE partner_id = ? AND COALESCE(voided,0) = 0
+      SELECT COALESCE(SUM(total - COALESCE(shipping, 0)), 0) AS total
+      FROM invoices
+      WHERE partner_id = ? AND type = 'Invoice'
         AND date >= ? AND date <= ?
     `, [partner_id, periodStart, periodEnd]);
-    const subtotal = row?.total || 0;
+    const subtotal = parseFloat((row?.total || 0).toFixed(2));
     if (subtotal < 1000) return { subtotal, pct: 0, amount: 0 };
     const addPct = Math.min(Math.floor((subtotal - 1000) / 300), 3);
     const pct = Math.min(5 + addPct, 8);
     return { subtotal, pct, amount: parseFloat((subtotal * pct / 100).toFixed(2)) };
+  }
+
+  // First and last day of the calendar month BEFORE the SOA period starts.
+  // (The old code moved period_end back one month with setMonth, which slips on
+  // 30/31-day months: e.g. a 31 Dec period end became 1 Dec, a 30 Nov one became 30 Oct.)
+  function priorMonthRange(periodStart) {
+    const [y, m] = String(periodStart).slice(0, 10).split('-').map(Number);
+    const py = m === 1 ? y - 1 : y;
+    const pm = m === 1 ? 12 : m - 1;
+    const start = `${py}-${String(pm).padStart(2, '0')}-01`;
+    const end = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);   // day 0 = last day of previous month
+    return { start, end };
   }
 
   // ── GET sales not yet invoiced (for Generate Invoice picker) ────
@@ -278,9 +296,8 @@ module.exports = function(db) {
       if (manual_cn_amount !== undefined && manual_cn_amount !== '') {
         cn = { subtotal: null, pct: null, amount: parseFloat(manual_cn_amount) || 0, manual: true };
       } else {
-        const priorStart = new Date(period_start); priorStart.setMonth(priorStart.getMonth()-1);
-        const priorEnd    = new Date(period_end);   priorEnd.setMonth(priorEnd.getMonth()-1);
-        cn = calcVanillapupCN(req.params.partner_id, priorStart.toISOString().slice(0,10), priorEnd.toISOString().slice(0,10));
+        const prior = priorMonthRange(period_start);
+        cn = calcVanillapupCN(req.params.partner_id, prior.start, prior.end);
       }
     }
 
@@ -311,9 +328,8 @@ module.exports = function(db) {
       if (manual_cn_amount !== undefined && manual_cn_amount !== '' && manual_cn_amount !== null) {
         cn = { subtotal: null, pct: null, amount: parseFloat(manual_cn_amount) || 0, manual: true };
       } else {
-        const priorStart = new Date(period_start); priorStart.setMonth(priorStart.getMonth()-1);
-        const priorEnd    = new Date(period_end);   priorEnd.setMonth(priorEnd.getMonth()-1);
-        cn = calcVanillapupCN(partner_id, priorStart.toISOString().slice(0,10), priorEnd.toISOString().slice(0,10));
+        const prior = priorMonthRange(period_start);
+        cn = calcVanillapupCN(partner_id, prior.start, prior.end);
       }
     }
 
