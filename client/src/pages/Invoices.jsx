@@ -861,7 +861,7 @@ export default function Invoices() {
               <div style={{overflowX:'auto'}}>
                 <table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:800}}>
                   <thead><tr>
-                    {['Type','Doc #','Date','Partner','Due','Status','Total',''].map(h=>(
+                    {['Type','Doc #','Date','Partner','Mkt','Due','Status','Total',''].map(h=>(
                       <th key={h} style={{padding:'9px 12px',textAlign:h==='Total'?'right':'left',fontSize:9.5,fontWeight:700,letterSpacing:.7,textTransform:'uppercase',color:'var(--cream-30)',borderBottom:'1px solid var(--border)',whiteSpace:'nowrap'}}>{h}</th>
                     ))}
                   </tr></thead>
@@ -879,6 +879,7 @@ export default function Invoices() {
                           <td style={{padding:'9px 12px',color:'var(--cream)',fontFamily:'monospace',fontSize:11}}>{doc.invoice_number}</td>
                           <td style={{padding:'9px 12px',color:'var(--cream-60)',whiteSpace:'nowrap'}}>{doc.date}</td>
                           <td style={{padding:'9px 12px',color:'var(--cream)'}}>{doc.partner_name||'—'}</td>
+                          <td style={{padding:'9px 12px'}}><MarketBadge market={doc.market}/></td>
                           <td style={{padding:'9px 12px',color:overdue?'#f87171':'var(--cream-60)',whiteSpace:'nowrap'}}>{doc.due_date||'—'}</td>
                           <td style={{padding:'9px 12px'}}>
                             {doc.type !== 'Delivery Order' && (
