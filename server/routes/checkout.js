@@ -98,7 +98,20 @@ module.exports = function(db, inventoryRouter, stripeClient) {
       const websiteUrl = requireEnv('WEBSITE_URL');
       const customer = attachOptionalCustomer(req);
 
-      const { items, shipping_address, buttons_redeem, referral_code } = req.body;
+      const { items, shipping_address, buttons_redeem, referral_code, shipping_country } = req.body;
+      // Singapore delivery only (Dec 2026, per KT): the website now sends the country the customer picked.
+      // Anything other than Singapore is refused before any order, account or Stripe session is created —
+      // overseas orders are arranged separately over WhatsApp. A request with NO country (an older website
+      // build still live while the app is updated first) is treated as Singapore, so nothing breaks mid-deploy.
+      if (shipping_country != null && String(shipping_country).trim() !== '') {
+        const c = String(shipping_country).trim().toUpperCase();
+        if (c !== 'SG' && c !== 'SINGAPORE') {
+          return res.status(400).json({
+            code: 'OVERSEAS_NOT_SUPPORTED',
+            error: 'We currently deliver within Singapore only. For overseas orders, please message us on WhatsApp and we will arrange it with you.',
+          });
+        }
+      }
       let { guest_email, guest_name, guest_phone, pdpa_consent, pdpa_consent_text, create_account } = req.body;
       // Website checkbox defaults to checked, and any older/other caller
       // that doesn't send this field at all gets today's behavior — so

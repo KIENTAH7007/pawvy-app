@@ -2,10 +2,14 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus, RotateCcw, Search, Trash2, CheckCircle, AlertCircle, FileText, Archive } from 'lucide-react';
 import { consignmentApi, productsApi, brandsApi } from '../api';
 import { Page, Card, Select, Input, Btn, Badge, Modal } from '../components/ui';
-import { sgd, pawvyHeaderHtml, pawvyAddressBlockHtml, pawvyFooterHtml, openPdfWindow } from '../utils/pawvyPdf';
+import { pawvyHeaderHtml, pawvyAddressBlockHtml, pawvyFooterHtml, openPdfWindow } from '../utils/pawvyPdf';
 import { localDateStr } from '../utils/dates';
 
 const today = () => localDateStr();
+// Malaysia partners (Dec 2026): every amount on this page shows in RM (the data itself stays MYR);
+// SG partners keep SGD exactly as before. Same "CUR 0.00" format the page always used.
+const curFor = (market) => (market === 'MY' ? 'RM' : 'SGD');
+const moneyFmt = (market) => (v) => `${curFor(market)} ${parseFloat(v||0).toFixed(2)}`;
 // Ops role never sees or sets costs (server also ignores any cost it is sent).
 const isOps = () => { try { return localStorage.getItem('pawvy_role') === 'ops'; } catch { return false; } };
 
@@ -27,6 +31,7 @@ function generateConsignmentPDF(partner, items, docNum) {
     i.on_hand > 0 || (i.placed_since||0) > 0 || (i.returned_since||0) > 0 || (i.invoiced_since||0) > 0
   );
   const totalValue  = activeItems.reduce((s,i) => s + i.on_hand * (i.consignment_price||0), 0);
+  const CUR = curFor(partner && partner.market);
 
   const rows = activeItems.map((i, idx) => `
     <tr style="background:${idx%2===0?'#fff':'#f8f9fc'}">
@@ -64,8 +69,8 @@ function generateConsignmentPDF(partner, items, docNum) {
           <th style="padding:10px 12px;text-align:right;color:#fff;font-weight:700;font-size:11px">Returned</th>
           <th style="padding:10px 12px;text-align:right;color:#fff;font-weight:700;font-size:11px">Invoiced</th>
           <th style="padding:10px 12px;text-align:right;color:#f36f4a;font-weight:700;font-size:11px">On Hand</th>
-          <th style="padding:10px 12px;text-align:right;color:#fff;font-weight:700;font-size:11px">Price (SGD)</th>
-          <th style="padding:10px 12px;text-align:right;color:#fff;font-weight:700;font-size:11px">Value (SGD)</th>
+          <th style="padding:10px 12px;text-align:right;color:#fff;font-weight:700;font-size:11px">Price (${CUR})</th>
+          <th style="padding:10px 12px;text-align:right;color:#fff;font-weight:700;font-size:11px">Value (${CUR})</th>
         </tr>
       </thead>
       <tbody>${rows || '<tr><td colspan="9" style="padding:20px;text-align:center;color:#888">No active consignment stock</td></tr>'}</tbody>
@@ -80,14 +85,14 @@ function generateConsignmentPDF(partner, items, docNum) {
       </div>
       <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:2px solid #14213d;margin-top:4px">
         <span style="font-size:14px;font-weight:700;color:#14213d">Total Consignment Value</span>
-        <span style="font-size:14px;font-weight:700;color:#14213d">SGD ${totalValue.toFixed(2)}</span>
+        <span style="font-size:14px;font-weight:700;color:#14213d">${CUR} ${totalValue.toFixed(2)}</span>
       </div>
     </div>
   </div>
 
   <!-- Notes -->
   <div style="padding:0 32px 8px;font-size:10px;color:#888;line-height:1.8">
-    <div>* Price is in SGD</div>
+    <div>* Price is in ${CUR}</div>
     <div>¹ All products are verified and received by consignee</div>
   </div>
 
@@ -115,7 +120,7 @@ function makeDocNum(prefix = 'CS') {
 }
 
 // ── Place Stock Modal ──────────────────────────────────────────────
-function PlaceStockModal({ open, onClose, partnerId, onSaved }) {
+function PlaceStockModal({ open, onClose, partnerId, market, onSaved }) {
   const OPS = isOps();   // read at render time (not at page load) so it is right straight after logging in
   const [date, setDate]         = useState(today());
   const [products, setProducts] = useState([]);
@@ -156,7 +161,8 @@ function PlaceStockModal({ open, onClose, partnerId, onSaved }) {
     if (!prod) return;
     // Direct DOM mutation — auto-fills ONLY when field is currently empty, never overwrites
     if (priceRefs.current[idx] && !priceRefs.current[idx].value) {
-      priceRefs.current[idx].value = String(prod.price_consignment_sg || '');
+      // SG partner: the product's SG consign price (as always). MY partner: its MY wholesale price (RM).
+      priceRefs.current[idx].value = String((market === 'MY' ? prod.price_wholesale_my : prod.price_consignment_sg) || '');
     }
     if (costRefs.current[idx] && !costRefs.current[idx].value) {
       costRefs.current[idx].value = String(prod.unit_cost || '');
@@ -204,7 +210,7 @@ function PlaceStockModal({ open, onClose, partnerId, onSaved }) {
       <div style={{display:'flex',flexDirection:'column',gap:12}}>
         <Input label="Date" type="date" value={date} onChange={e=>setDate(e.target.value)} style={{width:180}}/>
         <div style={{display:'grid',gridTemplateColumns:(OPS ? '1fr 1.4fr 55px 120px 28px' : '1fr 1.4fr 55px 120px 95px 28px'),gap:8,padding:'0 2px'}}>
-          {['Brand','Product / SKU','Qty','Consign Price',...(OPS ? [] : ['Unit Cost']),''].map(h=>(
+          {['Brand','Product / SKU','Qty',(market === 'MY' ? 'Consign Price (RM)' : 'Consign Price'),...(OPS ? [] : [(market === 'MY' ? 'Unit Cost (SGD)' : 'Unit Cost')]),''].map(h=>(
             <div key={h} style={{fontSize:9,fontWeight:700,letterSpacing:.7,textTransform:'uppercase',color:'var(--cream-30)'}}>{h}</div>
           ))}
         </div>
@@ -358,7 +364,8 @@ function ReturnModal({ open, onClose, partnerId, onHandItems, onSaved }) {
 }
 
 // ── Stock Count Modal ──────────────────────────────────────────────
-function StockCountModal({ open, onClose, partnerId, onHandItems, onSaved }) {
+function StockCountModal({ open, onClose, partnerId, market, onHandItems, onSaved }) {
+  const sgd = moneyFmt(market);
   const [date, setDate]     = useState(today());
   const [notes, setNotes]   = useState('');
   const [counts, setCounts] = useState({});
@@ -583,6 +590,9 @@ export default function Consignment() {
   const totalUnits    = onHand.reduce((s,i) => s + Math.max(0,i.on_hand), 0);
   const totalInvoiced = onHand.reduce((s,i) => s + (i.invoiced_since||0), 0);
   const lastSnapshot  = snapshots[0];
+  // The selected partner's market drives price, currency label and the statement (SG partners: unchanged)
+  const market = (partners.find(p => String(p.id) === String(partnerId)) || partner || {}).market === 'MY' ? 'MY' : 'SG';
+  const sgd = moneyFmt(market);
 
   return (
     <Page title="CONSIGNMENT" subtitle="Track stock placed at consignment partners">
@@ -622,7 +632,7 @@ export default function Consignment() {
           <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr 1fr':'repeat(4,1fr)',gap:10}}>
             {[
               { label: lastSnapshot ? 'On Hand (Current Period)' : 'On Hand Units', value: totalUnits, color:'var(--cream)' },
-              { label:'Consignment Value', value:`SGD ${totalValue.toFixed(2)}`, color:'var(--orange)' },
+              { label:'Consignment Value', value:sgd(totalValue), color:'var(--orange)' },
               { label:'Units Invoiced (Period)', value: totalInvoiced, color:'#7fc93e' },
               { label:'Active SKUs', value: onHand.filter(i=>i.on_hand>0).length, color:'var(--cream-60)' },
             ].map(k=>(
@@ -836,9 +846,9 @@ export default function Consignment() {
         </>
       )}
 
-      <PlaceStockModal open={modal==='place'} partnerId={partnerId} onClose={()=>setModal(null)} onSaved={()=>{setModal(null);loadPartnerData(partnerId);}}/>
+      <PlaceStockModal open={modal==='place'} partnerId={partnerId} market={market} onClose={()=>setModal(null)} onSaved={()=>{setModal(null);loadPartnerData(partnerId);}}/>
       <ReturnModal open={modal==='return'} partnerId={partnerId} onHandItems={onHand} onClose={()=>setModal(null)} onSaved={()=>{setModal(null);loadPartnerData(partnerId);}}/>
-      <StockCountModal open={modal==='count'} partnerId={partnerId} onHandItems={onHand} onClose={()=>setModal(null)} onSaved={()=>loadPartnerData(partnerId)}/>
+      <StockCountModal open={modal==='count'} partnerId={partnerId} market={market} onHandItems={onHand} onClose={()=>setModal(null)} onSaved={()=>loadPartnerData(partnerId)}/>
       <CloseMonthModal open={modal==='close'} partnerId={partnerId} onHandItems={onHand} onClose={()=>setModal(null)} onSaved={()=>{loadPartnerData(partnerId);setTab('periods');}}/>
     </Page>
   );

@@ -1,8 +1,17 @@
 const { Router } = require('express');
 const { localDateStr } = require('../utils/dates');
+const fx = require('../lib/fx');
 
 module.exports = function(db) {
   const router = Router();
+
+  // Malaysia partners (Dec 2026, per KT): a MY consignment partner is priced from the product's
+  // MY wholesale price (RM) and its stock counts are recorded as MY / MYR sales + invoices.
+  // SG partners (and anything else) behave exactly as before.
+  function partnerMarket(partner_id) {
+    const m = db.queryOne('SELECT market FROM partners WHERE id = ?', [partner_id])?.market;
+    return m === 'MY' ? 'MY' : 'SG';
+  }
 
   // ── Core on-hand calculation (snapshot-aware) ──────────────────
   // On Hand = latest_snapshot_qty + placed_since - invoiced_since - returned_since
@@ -16,6 +25,7 @@ module.exports = function(db) {
   // silently excluded from "since the snapshot" activity. created_at
   // doesn't have this ambiguity — it always reflects true insertion order.
   function getOnHand(partner_id) {
+    const market = partnerMarket(partner_id);
     // Latest snapshot per product
     const snapRows = db.query(`
       SELECT id, product_id, on_hand_qty, snapshot_date, consignment_price, created_at
@@ -74,10 +84,14 @@ module.exports = function(db) {
       if (!info) {
         info = db.queryOne(`
           SELECT p.id AS product_id, p.item_series, p.variation, p.unit_cost,
-            p.price_consignment_sg AS consignment_price,
+            p.price_consignment_sg AS consignment_price, p.price_wholesale_my AS _my_wholesale,
             b.name AS brand_name, b.color AS brand_color
           FROM products p JOIN brands b ON b.id = p.brand_id WHERE p.id = ?
         `, [pid]);
+        if (info) {
+          if (market === 'MY') info.consignment_price = info._my_wholesale || 0;
+          delete info._my_wholesale;
+        }
       }
 
       // Activity since last snapshot (or since epoch if no snapshot) — compared
@@ -196,8 +210,8 @@ module.exports = function(db) {
     if (!partner_id || !product_id || !date || !qty) return res.status(400).json({ error: 'partner_id, product_id, date, qty required' });
     let price = consignment_price, cost = req.role === 'ops' ? undefined : unit_cost;  // ops never sets costs — falls back to the product's set cost
     if (price === undefined || cost === undefined) {
-      const prod = db.queryOne('SELECT unit_cost, price_consignment_sg FROM products WHERE id = ?', [product_id]);
-      if (price === undefined) price = prod?.price_consignment_sg || 0;
+      const prod = db.queryOne('SELECT unit_cost, price_consignment_sg, price_wholesale_my FROM products WHERE id = ?', [product_id]);
+      if (price === undefined) price = (partnerMarket(partner_id) === 'MY' ? prod?.price_wholesale_my : prod?.price_consignment_sg) || 0;
       if (cost  === undefined) cost  = prod?.unit_cost || 0;
     }
     const result = db.run(
@@ -244,6 +258,12 @@ module.exports = function(db) {
   router.post('/counts', (req, res) => {
     const { partner_id, date, notes, items } = req.body;
     if (!partner_id || !date || !items?.length) return res.status(400).json({ error: 'partner_id, date, items required' });
+    // SG partner → SG / SGD / no fx (same as before). MY partner → MY / MYR + the day's rate saved on the row.
+    // Done BEFORE anything is written, so a missing RM rate gives a clear message and leaves no half-made count.
+    const market = partnerMarket(partner_id);
+    let st;
+    try { st = fx.stamp(db, market, date); }
+    catch (e) { return res.status(e.status || 500).json({ error: e.message }); }
     const onHandMap = {};
     getOnHand(partner_id).forEach(r => { onHandMap[r.product_id] = r; });
     const countResult = db.run(
@@ -266,8 +286,8 @@ module.exports = function(db) {
         [count_id, item.product_id, qty_on_hand, qty_counted, qty_discrepancy, cPrice, uCost]
       );
       if (qty_discrepancy > 0) {
-        const saleResult = db.run(`INSERT INTO sales (date,product_id,partner_id,channel,market,qty,unit_cost,unit_price,platform_fee_pct,platform_fee_amt,notes) VALUES (?,?,?,?,?,?,?,?,0,0,?)`,
-          [date, item.product_id, partner_id, 'Consignment Sale', 'SG', qty_discrepancy, uCost, cPrice, `Stock count – count_id ${count_id}`]);
+        const saleResult = db.run(`INSERT INTO sales (date,product_id,partner_id,channel,market,qty,unit_cost,unit_price,platform_fee_pct,platform_fee_amt,notes,currency,fx_rate) VALUES (?,?,?,?,?,?,?,?,0,0,?,?,?)`,
+          [date, item.product_id, partner_id, 'Consignment Sale', market, qty_discrepancy, uCost, cPrice, `Stock count – count_id ${count_id}`, st.currency, st.fx_rate]);
         newSaleIds.push(saleResult.lastID);
         invoiceTotal += qty_discrepancy * cPrice;
         invoiceLines.push({ product_id: item.product_id, qty: qty_discrepancy, unit_price: cPrice, line_total: qty_discrepancy * cPrice });
@@ -286,7 +306,7 @@ module.exports = function(db) {
       const invResult = db.run(`
         INSERT INTO invoices (invoice_number, type, partner_id, date, due_date, market, currency, subtotal, discount, shipping, total, status, notes)
         VALUES (?,?,?,?,?,?,?,?,0,0,?,?,?)
-      `, [invoice_number, 'Invoice', partner_id, issueDate, dueDate, 'SG', 'SGD',
+      `, [invoice_number, 'Invoice', partner_id, issueDate, dueDate, market, st.currency,
           parseFloat(invoiceTotal.toFixed(2)), parseFloat(invoiceTotal.toFixed(2)), 'Unpaid', `Auto-generated from stock count #${count_id}`]);
       const invoiceId = invResult.lastID;
 
