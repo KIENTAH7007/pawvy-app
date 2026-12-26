@@ -3,6 +3,7 @@ const { localDateStr } = require('../utils/dates');
 const { voidPendingButtons } = require('../lib/buttons');
 const money = require('../lib/money');
 const fxLib = require('../lib/fx');
+const { customerCredits } = require('../lib/customerCredits');
 
 const MARKETPLACE_CHANNELS = ['Shopee', 'Lazada', 'Amazon', 'TikTok Shop'];
 
@@ -128,6 +129,9 @@ module.exports = function(db, inventoryRouter) {
       ${where}
       GROUP BY month ORDER BY month DESC LIMIT 12
     `, params);
+
+    // Credits given to customers in the same period (see lib/customerCredits.js); profit stays gross.
+    totals.credits = customerCredits(db, { from: date_from, to: date_to, market, mode }).total;
 
     res.json({ totals, byBrand, byMonth, currency });
   });

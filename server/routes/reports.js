@@ -3,6 +3,7 @@ const { Router } = require('express');
 const money = require('../lib/money');
 const ExcelJS = require('exceljs');
 const { localDateStr } = require('../utils/dates');
+const { customerCredits, customerCreditsByMonth } = require('../lib/customerCredits');
 
 // Currency-aware revenue / COGS / profit (see lib/money.js). One market selected
 // → that market's own currency (SG→SGD, MY→MYR with SGD cost converted at the
@@ -82,7 +83,12 @@ function reportsRouter(db) {
       ${sw} GROUP BY b.id ORDER BY profit DESC
     `, sp);
 
-    const net = parseFloat(((sales.gross_profit||0) - (opCosts.total||0) - (writeoffs.total||0) + (costVariance.total||0)).toFixed(2));
+    // Credits given to customers (returns, goodwill, rebates) — see lib/customerCredits.js
+    const credits = customerCredits(db, { from: date_from, to: date_to, market, mode });
+    const creditBreak = credits.rows.slice(0, 200).map(r => ({
+      label: `${r.date} · ${r.customer || r.doc_no} · ${r.description} (${r.doc_no})`, total: r.amount }));
+
+    const net = parseFloat(((sales.gross_profit||0) - (opCosts.total||0) - credits.total - (writeoffs.total||0) + (costVariance.total||0)).toFixed(2));
     res.json({
       period: { from:date_from, to:date_to, market:market||'All' }, currency, mode,
       fx_note: mode === 'sgd' && !market ? 'All markets shown in SGD equivalent (MY converted at each sale\'s own saved rate)' : null,
@@ -91,7 +97,7 @@ function reportsRouter(db) {
       net_margin_pct: sales.revenue ? parseFloat((net / sales.revenue * 100).toFixed(1)) : 0,
       orders: sales.orders,
       revenue:sales.revenue, cogs:sales.cogs, gross_profit:sales.gross_profit,
-      operating_costs:opCosts.total, writeoffs:writeoffs.total, cost_variance:costVariance.total, net_profit:net,
+      operating_costs:opCosts.total, customer_credits:credits.total, credit_breakdown:creditBreak, writeoffs:writeoffs.total, cost_variance:costVariance.total, net_profit:net,
       units_sold:sales.units_sold, transactions:sales.transactions,
       by_brand:byBrand, cost_breakdown:opBreak, writeoff_breakdown:writeoffBreak,
     });
@@ -107,7 +113,7 @@ function reportsRouter(db) {
     if (market)   { extra.push('AND s.market=?');  params.push(market); }
     if (brand_id) { extra.push('AND b.id=?');      params.push(brand_id); }
 
-    res.json(db.query(`
+    const rows = db.query(`
       SELECT strftime('%Y-%m', s.date) AS month,
         ROUND(SUM(${REVENUE_SQL}),2) AS revenue,
         ROUND(SUM(${PROFIT_SQL}),2) AS profit,
@@ -117,7 +123,17 @@ function reportsRouter(db) {
       JOIN brands   b ON b.id=p.brand_id
       WHERE s.date BETWEEN ? AND ? ${extra.join(' ')}
       GROUP BY month ORDER BY month
-    `, params));
+    `, params);
+
+    // Customer credits per month (not tied to a brand, so skipped when a brand is picked).
+    // `profit` stays gross; the dashboard takes `credits` off.
+    if (!brand_id) {
+      const byMonth = customerCreditsByMonth(db, { year: y, market, mode });
+      rows.forEach(r => { r.credits = byMonth[r.month] || 0; delete byMonth[r.month]; });
+      Object.keys(byMonth).forEach(m => rows.push({ month: m, revenue: 0, profit: 0, units: 0, credits: byMonth[m] }));
+      rows.sort((a, b) => a.month.localeCompare(b.month));
+    }
+    res.json(rows);
   });
 
   /* ── Brand SKU detail ─────────────────────────────────────────── */

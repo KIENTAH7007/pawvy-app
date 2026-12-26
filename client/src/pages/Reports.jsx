@@ -64,6 +64,7 @@ export default function Reports() {
               {label:'− Cost of Goods Sold',value:`(${pnl.cogs})`,c:'#f87171'},
               {label:'= Gross Profit',value:pnl.gross_profit,c:'#7fc93e',bold:true},
               {label:'− Operating Costs',value:`(${pnl.operating_costs})`,c:'#f87171',breakdownKey:'opex',breakdown:pnl.cost_breakdown,breakdownLabelKey:'category'},
+              {label:'− Customer Credits & Rebates',value:`(${pnl.customer_credits||0})`,c:'#f87171',breakdownKey:'credits',breakdown:pnl.credit_breakdown,breakdownLabelKey:'label'},
               {label:'− Inventory Write-offs',value:`(${pnl.writeoffs})`,c:'#f87171',breakdownKey:'writeoffs',breakdown:pnl.writeoff_breakdown,breakdownLabelKey:'reason'},
               {label:'± Cost Variance (Shipments)',value:pnl.cost_variance,c:pnl.cost_variance>=0?'#7fc93e':'#f87171',signed:true},
               {label:'= Net Profit',value:pnl.net_profit,c:pnl.net_profit>=0?'#7fc93e':'#f87171',bold:true,big:true},
@@ -131,7 +132,7 @@ function Compare({c,from,to}){
   const pdiff=(a,b)=>`${a-b>=0?'+':'−'}${Math.abs(a-b).toFixed(1)} pts`;
   const money=[
     ['Revenue','revenue'],['− Cost of goods sold','cogs'],['= Gross profit','gross_profit'],
-    ['− Operating costs','operating_costs'],['− Inventory write-offs','writeoffs'],['± Cost variance (shipments)','cost_variance'],['= Net profit','net_profit'],
+    ['− Operating costs','operating_costs'],['− Customer credits & rebates','customer_credits'],['− Inventory write-offs','writeoffs'],['± Cost variance (shipments)','cost_variance'],['= Net profit','net_profit'],
   ];
   const plain=[
     ['Units sold','units_sold',v=>parseFloat(v||0).toLocaleString(),(a,b)=>`${a-b>=0?'+':'−'}${Math.abs(a-b).toLocaleString()}`],

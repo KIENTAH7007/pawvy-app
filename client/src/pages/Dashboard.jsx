@@ -274,7 +274,8 @@ export default function Dashboard() {
 
   const trendData = trend.map(r => ({
     month:   MONTH_LABELS[parseInt(r.month?.slice(5) || '0')],
-    profit:  parseFloat(r.profit  || 0),
+    // gross profit from sales minus the customer credits given that month
+    profit:  parseFloat(r.profit  || 0) - parseFloat(r.credits || 0),
     revenue: parseFloat(r.revenue || 0),
   }));
 
@@ -299,8 +300,8 @@ export default function Dashboard() {
       {/* KPIs */}
       <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:10}}>
         <KpiCard label={`${period.label} Profit`} featured
-          value={loading?'…':`${cur} ${parseFloat(summary?.totals?.profit||0).toFixed(2)}`}
-          sub="gross, excl. operating costs"/>
+          value={loading?'…':`${cur} ${(parseFloat(summary?.totals?.profit||0) - parseFloat(summary?.totals?.credits||0)).toFixed(2)}`}
+          sub={parseFloat(summary?.totals?.credits||0) > 0 ? `gross, after ${cur} ${parseFloat(summary.totals.credits).toFixed(2)} customer credits, excl. operating costs` : 'gross, excl. operating costs'}/>
         <KpiCard label="Revenue (month)"
           value={loading?'…':`${cur} ${parseFloat(summary?.totals?.revenue||0).toFixed(2)}`}
           sub={`${summary?.totals?.transactions||0} transactions`}/>
