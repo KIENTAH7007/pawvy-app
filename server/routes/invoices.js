@@ -1,5 +1,29 @@
 const { Router } = require('express');
+const crypto = require('crypto');
 const { localDateStr } = require('../utils/dates');
+const { saveAttachment, AttachmentError } = require('../lib/attachments');
+const { soaAllocation, r2 } = require('../lib/soaAllocation');
+
+// Payment methods offered in the Record payment pop-up (Dec 2026).
+const PAY_METHODS = ['PayNow', 'Bank transfer', 'Cash', 'Cheque', 'Card', 'Stripe'];
+// Latest recorded (not voided) payment of a document — for an SOA, the payments of the invoices inside it.
+const PAY_COLS = `,
+  (SELECT p.method FROM payments p WHERE p.voided = 0 AND (p.invoice_id = i.id OR p.soa_id = i.id) ORDER BY p.id DESC LIMIT 1) AS pay_method,
+  (SELECT p.paid_at FROM payments p WHERE p.voided = 0 AND (p.invoice_id = i.id OR p.soa_id = i.id) ORDER BY p.id DESC LIMIT 1) AS pay_at,
+  (SELECT p.reference FROM payments p WHERE p.voided = 0 AND (p.invoice_id = i.id OR p.soa_id = i.id) ORDER BY p.id DESC LIMIT 1) AS pay_reference`;
+
+// Current Singapore date + time as 'YYYY-MM-DD HH:MM:SS' (the server clock is UTC).
+function nowSgt() { return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' '); }
+// Accepts 'YYYY-MM-DD HH:MM[:SS]' (or with a T). Returns normalised text or null.
+function parsePaidAt(raw) {
+  if (raw === undefined || raw === null || raw === '') return nowSgt();
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(raw).trim());
+  if (!m) return null;
+  const [, y, mo, d, h, mi, se = '00'] = m;
+  const dt = new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +se));
+  if (dt.getUTCFullYear() !== +y || dt.getUTCMonth() !== +mo - 1 || dt.getUTCDate() !== +d || +h > 23 || +mi > 59 || +se > 59) return null;
+  return `${y}-${mo}-${d} ${h}:${mi}:${se}`;
+}
 
 module.exports = function(db) {
   const router = Router();
@@ -125,7 +149,7 @@ module.exports = function(db) {
     const { type, status, partner_id, date_from, date_to } = req.query;
     let sql = `
       SELECT i.*, pt.company_name AS partner_name, pt.billing_cycle,
-        CASE WHEN i.status = 'Unpaid' AND i.due_date < date('now') THEN 1 ELSE 0 END AS is_overdue
+        CASE WHEN i.status = 'Unpaid' AND i.due_date < date('now') THEN 1 ELSE 0 END AS is_overdue${PAY_COLS}
       FROM invoices i LEFT JOIN partners pt ON pt.id = i.partner_id WHERE 1=1
     `;
     const params = [];
@@ -143,7 +167,7 @@ module.exports = function(db) {
     const perInvoice = db.query(`
       SELECT i.*, pt.company_name AS partner_name,
         CASE WHEN i.status = 'Unpaid' AND i.due_date < date('now') THEN 1 ELSE 0 END AS is_overdue,
-        CAST((julianday('now') - julianday(i.due_date)) AS INTEGER) AS days_overdue
+        CAST((julianday('now') - julianday(i.due_date)) AS INTEGER) AS days_overdue${PAY_COLS}
       FROM invoices i JOIN partners pt ON pt.id = i.partner_id
       WHERE i.type = 'Invoice' AND COALESCE(pt.billing_cycle,'per_invoice') != 'soa'
       ORDER BY i.status = 'Unpaid' DESC, i.due_date ASC
@@ -151,7 +175,7 @@ module.exports = function(db) {
     const soa = db.query(`
       SELECT i.*, pt.company_name AS partner_name,
         CASE WHEN i.status = 'Unpaid' AND i.due_date < date('now') THEN 1 ELSE 0 END AS is_overdue,
-        CAST((julianday('now') - julianday(i.due_date)) AS INTEGER) AS days_overdue
+        CAST((julianday('now') - julianday(i.due_date)) AS INTEGER) AS days_overdue${PAY_COLS}
       FROM invoices i JOIN partners pt ON pt.id = i.partner_id
       WHERE i.type = 'SOA'
       ORDER BY i.status = 'Unpaid' DESC, i.due_date ASC
@@ -392,20 +416,117 @@ module.exports = function(db) {
   //   touched, then getting reverted anyway) is rare enough — one
   //   occurrence ever — to not need the extra complexity of tracking
   //   which invoices the cascade itself touched.
+  // ── Record a payment (Dec 2026) ────────────────────────────────
+  // POST /:id/payments  { paid_at, method, reference, note, proof:{data_url,filename}, also_invoice_ids:[] }
+  // Marks the document Paid in FULL (part payments are not supported yet) and keeps one
+  // payment row per invoice paid. Ticking other invoices of the same partner records one
+  // transfer that pays them all (same date/time/method/reference on each row).
+  // An SOA is paid as the invoices inside it, each net of the credits taken off it
+  // (see lib/soaAllocation.js). Invoices already Paid before this feature keep their
+  // old record untouched.
+  router.post('/:id/payments', async (req, res) => {
+    try {
+      const doc = db.queryOne('SELECT * FROM invoices WHERE id = ?', [req.params.id]);
+      if (!doc) return res.status(404).json({ error: 'Not found' });
+      if (doc.type === 'Delivery Order') return res.status(400).json({ error: 'A Delivery Order has nothing to pay.' });
+      if (doc.status === 'Paid') return res.status(400).json({ error: 'This document is already marked Paid.' });
+
+      const method = String(req.body.method || '');
+      if (!PAY_METHODS.includes(method)) return res.status(400).json({ error: 'Please choose a payment method.' });
+      const paidAt = parsePaidAt(req.body.paid_at);
+      if (!paidAt) return res.status(400).json({ error: 'Payment date and time is not valid (use date and HH:MM or HH:MM:SS).' });
+      if (paidAt > new Date(Date.now() + 8 * 3600 * 1000 + 24 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ')) {
+        return res.status(400).json({ error: 'Payment date is in the future.' });
+      }
+      const reference = String(req.body.reference || '').trim().slice(0, 200) || null;
+      const note = String(req.body.note || '').trim().slice(0, 500) || null;
+
+      // Other invoices paid by the same transfer
+      const extraIds = Array.isArray(req.body.also_invoice_ids) ? [...new Set(req.body.also_invoice_ids.map(Number))].filter(n => n && n !== doc.id) : [];
+      if (extraIds.length > 20) return res.status(400).json({ error: 'Too many invoices ticked for one payment.' });
+      const targets = [doc];
+      for (const id of extraIds) {
+        const x = db.queryOne('SELECT * FROM invoices WHERE id = ?', [id]);
+        if (!x || x.partner_id !== doc.partner_id || x.type === 'Delivery Order' || x.status === 'Paid') {
+          return res.status(400).json({ error: 'One of the ticked invoices cannot be paid together with this one.' });
+        }
+        if (x.currency !== doc.currency) return res.status(400).json({ error: 'Invoices in different currencies cannot be in one payment.' });
+        targets.push(x);
+      }
+
+      // Work out the rows first so nothing is half-written if something is wrong.
+      const rows = [];            // { invoice, soaId|null, amount }
+      const markPaid = [];        // invoice ids to set Paid
+      for (const t of targets) {
+        if (t.type === 'SOA') {
+          const alloc = soaAllocation(db, t);
+          const unpaid = alloc.invoices.filter(i => i.status === 'Unpaid');
+          if (unpaid.length === 0) return res.status(400).json({ error: `${t.invoice_number} has no unpaid invoices inside it.` });
+          unpaid.forEach(i => rows.push({ invoiceId: i.id, soaId: t.id, amount: alloc.net.get(i.id), currency: t.currency }));
+          unpaid.forEach(i => markPaid.push(i.id));
+          markPaid.push(t.id);
+        } else {
+          rows.push({ invoiceId: t.id, soaId: null, amount: r2(t.total || 0), currency: t.currency });
+          markPaid.push(t.id);
+        }
+      }
+
+      let proofId = null;
+      if (req.body.proof && req.body.proof.data_url) {
+        proofId = await saveAttachment(db, { dataUrl: req.body.proof.data_url, filename: req.body.proof.filename });
+      }
+
+      const groupId = crypto.randomBytes(6).toString('hex');
+      const paidDate = paidAt.slice(0, 10);
+      db.run('BEGIN');
+      try {
+        rows.forEach(r => db.run(
+          `INSERT INTO payments (group_id, invoice_id, soa_id, paid_at, amount, currency, method, reference, note, proof_attachment_id)
+           VALUES (?,?,?,?,?,?,?,?,?,?)`,
+          [groupId, r.invoiceId, r.soaId, paidAt, r.amount, r.currency || 'SGD', method, reference, note, proofId]));
+        markPaid.forEach(id => db.run("UPDATE invoices SET status='Paid', paid_date=? WHERE id=?", [paidDate, id]));
+        db.run('COMMIT');
+      } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
+
+      res.status(201).json({ ok: true, group_id: groupId, paid_at: paidAt, payments: rows.length });
+    } catch (e) {
+      if (e instanceof AttachmentError) return res.status(400).json({ error: e.message });
+      console.error('record payment failed:', e);
+      res.status(500).json({ error: 'Could not record the payment.' });
+    }
+  });
+
+  // Payment history of one document (an SOA shows the payments of its invoices)
+  router.get('/:id/payments', (req, res) => {
+    const rows = db.query(`
+      SELECT p.*, i.invoice_number, a.filename AS proof_filename
+      FROM payments p
+      JOIN invoices i ON i.id = p.invoice_id
+      LEFT JOIN attachments a ON a.id = p.proof_attachment_id
+      WHERE p.invoice_id = ? OR p.soa_id = ?
+      ORDER BY p.id DESC`, [req.params.id, req.params.id]);
+    res.json(rows);
+  });
+
+  // Legacy one-click route (kept so nothing else breaks). Now stamps the Singapore date
+  // instead of the server's UTC date, which was a day early before 8am. No payment details.
   router.patch('/:id/pay', (req, res) => {
     const doc = db.queryOne('SELECT type FROM invoices WHERE id = ?', [req.params.id]);
-    db.run("UPDATE invoices SET status='Paid', paid_date=date('now') WHERE id=?", [req.params.id]);
+    const today = localDateStr();
+    db.run("UPDATE invoices SET status='Paid', paid_date=? WHERE id=?", [today, req.params.id]);
     if (doc && doc.type === 'SOA') {
-      db.run("UPDATE invoices SET status='Paid', paid_date=date('now') WHERE included_in_soa_id=? AND status='Unpaid'", [req.params.id]);
+      db.run("UPDATE invoices SET status='Paid', paid_date=? WHERE included_in_soa_id=? AND status='Unpaid'", [today, req.params.id]);
     }
     res.json({ ok: true });
   });
+  // Mark unpaid: also voids the recorded payments (kept as a trail, not deleted).
   router.patch('/:id/unpay', (req, res) => {
     const doc = db.queryOne('SELECT type FROM invoices WHERE id = ?', [req.params.id]);
     db.run("UPDATE invoices SET status='Unpaid', paid_date=NULL WHERE id=?", [req.params.id]);
     if (doc && doc.type === 'SOA') {
       db.run("UPDATE invoices SET status='Unpaid', paid_date=NULL WHERE included_in_soa_id=?", [req.params.id]);
     }
+    db.run("UPDATE payments SET voided=1, voided_at=CURRENT_TIMESTAMP WHERE voided=0 AND (invoice_id=? OR soa_id=?)", [req.params.id, req.params.id]);
     res.json({ ok: true });
   });
 

@@ -21,6 +21,7 @@ import Reports        from './pages/Reports';
 import Consignment    from './pages/Consignment';
 import RestockChecklist from './pages/RestockChecklist';
 import Invoices       from './pages/Invoices';
+import MonthEnd       from './pages/MonthEnd';
 import PendingOrders  from './pages/PendingOrders';
 import Shipments      from './pages/Shipments';
 import CostReference  from './pages/CostReference';
@@ -66,6 +67,7 @@ const NAV = [
   ]},
   { section: 'Documents',   items: [
     { path: '/invoices',     label: 'Invoices & Docs', icon: FileText },
+    { path: '/month-end',    label: 'Month-End Files', icon: FolderOpen },
   ]},
   { section: 'Customers',   items: [
     { path: '/customers',    label: 'Customers',       icon: UserCircle },
@@ -310,6 +312,7 @@ export default function App() {
               <Route path="/products"      element={<Products />} />
               <Route path="/new-brand-pricing" element={<NewBrandPricing />} />
               <Route path="/invoices"      element={<Invoices />} />
+              <Route path="/month-end"     element={<MonthEnd />} />
               <Route path="/shipments"     element={<Shipments />} />
               <Route path="/variance-ledger" element={<VarianceLedger />} />
               <Route path="/cost-reference" element={<CostReference />} />

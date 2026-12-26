@@ -1297,6 +1297,39 @@ function createSchema() {
     source TEXT NOT NULL DEFAULT 'auto',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
+  // ── Pte Ltd accounting features (Dec 2026) ──────────────────────
+  // Files (payment proofs, claim receipts) live in the bucket (or data/attachments
+  // when no bucket is configured, e.g. local testing). Served only through the
+  // PIN-gated /api/attachments route, never the public /api/uploads proxy.
+  db.run(`CREATE TABLE IF NOT EXISTS attachments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    filename TEXT,
+    mime TEXT,
+    size INTEGER,
+    storage_key TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+  // One row per invoice paid. A transfer that pays several invoices shares a group_id.
+  // A payment on an SOA is stored as one row per invoice inside it (soa_id = the SOA),
+  // because the accountants' software only knows invoices.
+  db.run(`CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id TEXT,
+    invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+    soa_id INTEGER REFERENCES invoices(id),
+    paid_at TEXT NOT NULL,
+    amount REAL NOT NULL,
+    currency TEXT DEFAULT 'SGD',
+    method TEXT NOT NULL,
+    reference TEXT,
+    note TEXT,
+    proof_attachment_id INTEGER REFERENCES attachments(id),
+    recorded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    voided INTEGER DEFAULT 0,
+    voided_at DATETIME
+  )`);
+  try { db.run("CREATE INDEX IF NOT EXISTS idx_payments_invoice ON payments(invoice_id)"); } catch(e) {}
+  try { db.run("CREATE INDEX IF NOT EXISTS idx_payments_paid_at ON payments(paid_at)"); } catch(e) {}
   // Any pre-existing MY rows get the right currency label (their fx_rate is
   // back-filled from the rate table once rates exist — see lib/fx.js).
   try { db.run("UPDATE sales SET currency='MYR' WHERE market='MY' AND (currency IS NULL OR currency='SGD')"); } catch(e) {}

@@ -4,6 +4,7 @@ import { invoicesApi, consignmentApi, partnersApi, partnerAddressesApi } from '.
 import { Page, Card, Select, Input, Btn, Badge, Modal, MarketBadge } from '../components/ui';
 import { sgd, money, pawvyHeaderHtml, pawvyAddressBlockHtml, pawvyFooterHtml, pawvyPaymentInstructionsHtml, openPdfWindow } from '../utils/pawvyPdf';
 import { localDateStr, localMonthStr } from '../utils/dates';
+import { RecordPaymentModal, PaymentInfoModal, PaidSubline } from '../components/PaymentModals';
 
 const today = () => localDateStr();
 
@@ -781,6 +782,8 @@ export default function Invoices() {
   const [loading, setLoading]       = useState(false);
   const [modal, setModal]           = useState(null);
   const [monitoring, setMonitoring] = useState(null);
+  const [payDoc, setPayDoc]       = useState(null);   // Record payment pop-up
+  const [infoDoc, setInfoDoc]     = useState(null);   // Payment details pop-up
 
   const loadPartners = useCallback(() => partnersApi.getAll({ active_only:'true' }).then(setPartners), []);
   const loadDocs = useCallback(() => {
@@ -803,9 +806,12 @@ export default function Invoices() {
     else if (doc.type === 'SOA') generateSOAPDF(full);
   }
 
-  async function togglePaid(doc) {
-    if (doc.status === 'Paid') await invoicesApi.markUnpaid(doc.id);
-    else await invoicesApi.markPaid(doc.id);
+  // Unpaid -> opens the Record payment pop-up. Paid -> shows the payment details (with Mark as unpaid).
+  function togglePaid(doc) {
+    if (doc.status === 'Paid') setInfoDoc(doc); else setPayDoc(doc);
+  }
+  function afterPaymentChange() {
+    setPayDoc(null); setInfoDoc(null);
     tab === 'documents' ? loadDocs() : loadMonitoring();
   }
 
@@ -889,6 +895,7 @@ export default function Invoices() {
                                 </Badge>
                               </button>
                             )}
+                            <PaidSubline doc={doc}/>
                           </td>
                           <td style={{padding:'9px 12px',textAlign:'right',fontWeight:700,color:'var(--cream)'}}>
                             {doc.type==='Delivery Order' ? '—' : money(doc.total, doc.currency)}
@@ -951,6 +958,7 @@ export default function Invoices() {
                               {inv.status==='Paid'?<><CheckCircle size={10}/> Paid</>:inv.is_overdue?<><AlertCircle size={10}/> Overdue</>:<><Clock size={10}/> Unpaid</>}
                             </Badge>
                           </button>
+                          <PaidSubline doc={inv}/>
                         </td>
                       </tr>
                     ))}
@@ -1000,6 +1008,7 @@ export default function Invoices() {
                                     {s.status==='Paid'?<><CheckCircle size={10}/> Paid</>:s.is_overdue?<><AlertCircle size={10}/> Overdue</>:<><Clock size={10}/> Unpaid</>}
                                   </Badge>
                                 </button>
+                                <PaidSubline doc={s}/>
                               </td>
                             </tr>
                           ))}
@@ -1015,6 +1024,8 @@ export default function Invoices() {
 
       <GenerateInvoiceModal open={modal==='invoice'} partners={partners} onClose={()=>setModal(null)} onGenerated={()=>{setModal(null);loadDocs();}}/>
       <GenerateDOModal      open={modal==='do'}      partners={partners} onClose={()=>setModal(null)} onGenerated={()=>{setModal(null);loadDocs();}}/>
+      <RecordPaymentModal open={!!payDoc} doc={payDoc} onClose={()=>setPayDoc(null)} onSaved={afterPaymentChange}/>
+      <PaymentInfoModal   open={!!infoDoc} doc={infoDoc} onClose={()=>setInfoDoc(null)} onChanged={afterPaymentChange}/>
       <GenerateSOAModal     open={modal==='soa'}     partners={partners} onClose={()=>setModal(null)} onGenerated={()=>{setModal(null);loadDocs();}}/>
     </Page>
   );

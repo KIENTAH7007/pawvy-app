@@ -77,6 +77,8 @@ export const invoicesApi = {
   generateSOA:     (data) => api.post('/invoices/generate-soa', data),
   markPaid:        (id)   => api.patch(`/invoices/${id}/pay`, {}),
   markUnpaid:      (id)   => api.patch(`/invoices/${id}/unpay`, {}),
+  recordPayment:   (id, body) => api.post(`/invoices/${id}/payments`, body),
+  payments:        (id)   => api.get(`/invoices/${id}/payments`),
   monitoring:      ()     => api.get('/invoices/monitoring'),
   delete:          (id)   => api.delete(`/invoices/${id}`),
 };
@@ -256,4 +258,41 @@ export function makeDocNum(prefix = 'CS') {
   const next = current + 1;
   localStorage.setItem(key, String(next));
   return `${prefix}-${ymd}-${String(next).padStart(3,'0')}`;
+}
+
+// Month-end files for the accountants (Dec 2026)
+export const otcmApi = {
+  preview: (month) => api.get(`/otcm/month?month=${month}`),
+  csv: (file, month) => api.downloadFile(`/otcm/month/csv/${file}?month=${month}`),
+  zip: (month) => api.downloadFile(`/otcm/month/zip?month=${month}`),
+};
+
+// Save a downloaded Blob under its filename (same approach the other exports use)
+export function saveBlob({ blob, filename }) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// Private attachments (payment proofs, claim receipts) need the login token, so a plain link
+// cannot open them. Fetch with the token, then show the file in a new tab.
+export async function openAttachment(id) {
+  const win = window.open('', '_blank');
+  try {
+    const { blob } = await api.downloadFile(`/attachments/${id}`);
+    const url = URL.createObjectURL(blob);
+    if (win) win.location = url; else window.location = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { if (win) win.close(); alert(e.message || 'Could not open the file.'); }
+}
+
+// Read a chosen file as a data URL (what the server expects for attachments)
+export function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Could not read the file.'));
+    r.readAsDataURL(file);
+  });
 }

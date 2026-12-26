@@ -99,6 +99,8 @@ async function startServer() {
   app.use('/api/reports',     require('./routes/reports')(db));
   app.use('/api/adjustments', adj(db));
   app.use('/api/invoices',    require('./routes/invoices')(db));
+  app.use('/api/otcm',        require('./routes/otcm')(db));
+  app.use('/api/attachments', require('./routes/attachments')(db));
   app.use('/api/portal',      require('./routes/portal')(db));
   app.use('/api/pos',         require('./routes/pos')(db, inventoryRouter));
   app.use('/api/orders',      require('./routes/orders')(db, inventoryRouter));
