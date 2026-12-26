@@ -392,20 +392,11 @@ module.exports = function(db) {
     blocks.push({ type: 'heading', text: 'By category' });
     blocks.push({ type: 'kv', rows: byCategory(f.lines).map(([k, v]) => [k, `SGD ${money(v)}`]) });
     if (f.lines.some(l => l.market === 'MY')) blocks.push({ type: 'note', text: 'RM lines are converted to SGD with the exchange rate (RM per 1 SGD) of the date on each receipt.' });
-    if (f.status === 'Reimbursed') {
-      blocks.push({ type: 'heading', text: 'Reimbursement' });
-      blocks.push({ type: 'kv', rows: [
-        ['Reimbursed on', dtText(f.reimbursed_at)],
-        ['Amount reimbursed (SGD)', money(f.reimbursed_amount)],
-        ['Bank reference', f.reimbursed_reference || '-'],
-        ...(Math.abs(n2(f.reimbursed_amount) - f.total_sgd) > 0.005 ? [['Difference to claim total', money(n2(f.reimbursed_amount) - f.total_sgd), true]] : []),
-      ] });
-    }
     if (f.notes) blocks.push({ type: 'note', text: `Note: ${f.notes}` });
     return buildPdf({
       title: 'EXPENSE CLAIM', dateLabel: dText(localDateStr()),
       subtitle: `${f.claim_number} - ${f.title}`,
-      meta: [`Claimant: ${f.claimant}`, `Claim against: ${COMPANY}`, ...(periodText(f) ? [`Period: ${periodText(f)}`] : []), `Status: ${f.status}`, `${f.lines.length} line${f.lines.length === 1 ? '' : 's'}, ${f.lines.reduce((t, l) => t + l.receipts.length, 0)} receipt file(s)`],
+      meta: [`Claimant: ${f.claimant}`, `Claim against: ${COMPANY}`, ...(periodText(f) ? [`Period: ${periodText(f)}`] : []), ...(f.status === 'Reimbursed' ? [`Status: Reimbursed on ${dtText(f.reimbursed_at)}`, `Amount reimbursed: SGD ${money(f.reimbursed_amount)}${Math.abs(n2(f.reimbursed_amount) - f.total_sgd) > 0.005 ? ` (difference to claim total: ${money(n2(f.reimbursed_amount) - f.total_sgd)})` : ''}`, `Bank reference: ${f.reimbursed_reference || '-'}`] : [`Status: ${f.status}`]), `${f.lines.length} line${f.lines.length === 1 ? '' : 's'}, ${f.lines.reduce((t, l) => t + l.receipts.length, 0)} receipt file(s)`],
       landscape: true, footer: `${COMPANY} - ${f.claim_number}`, blocks,
     });
   }

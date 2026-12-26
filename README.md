@@ -1,10 +1,8 @@
-# Pawvy App - Part 3c (Excel title fix and editable expense categories)
+# Pawvy App - Part 3d (claim PDF: reimbursement details moved to the header)
 
-Apply after Part 3b. 5 complete files (not diffs). Nothing was pushed by me.
+Apply after Part 3c. 1 complete file. Nothing was pushed by me.
 
-## What changed
-1. Claim Excel (Lines): title and subtitle rows are taller and the column widths are wider, so "Rate (RM per SGD)" and the other headings show in full. The sheet also prints landscape on one page wide.
-2. Expense categories are now yours to edit: Expense Claims page, button "Edit categories". One category per line; add a line to add a category, delete a line to remove one. The order is the order on the phone page. The Add expense form (desktop and phone) uses the same list. Expenses already saved keep their old category even if you remove it from the list. No database change (stored in the existing app_meta table).
+What changed: on a reimbursed claim, the PDF's "Reimbursement" block could spill onto an almost empty second page. The same details (date and time, amount, bank reference, and any difference to the claim total) now show at the top right, under Status. The summary stays on one page for normal-sized claims. Nothing else changed.
 
 ## Step 1 - STAGING
 ```
@@ -16,7 +14,7 @@ git merge main
 Unzip over the repo folder, then:
 ```
 git add -A
-git commit -m "Part 3c: claim Excel layout fix, editable expense categories"
+git commit -m "Part 3d: reimbursement details in claim PDF header"
 git push origin staging
 ```
 
