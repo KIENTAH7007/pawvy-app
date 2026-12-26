@@ -126,11 +126,11 @@ module.exports = function(db) {
 
   const FILE_KEYS = { invoices: 'invoices', 'credit-memos': 'creditMemos', payments: 'payments' };
 
-  // Preview: counts, problems and the first rows of each file
+  // Preview: counts, problems and every row of each file
   router.get('/month', (req, res) => {
     if (!monthRange(req.query.month)) return res.status(400).json({ error: 'month must look like 2026-12' });
     const b = build(req.query.month);
-    const prev = (f) => ({ name: f.name, header: f.header, rows: f.rows.slice(0, 12), total_rows: f.rows.length });
+    const prev = (f) => ({ name: f.name, header: f.header, rows: f.rows, total_rows: f.rows.length });
     res.json({ month: b.month, counts: b.counts, problems: b.problems,
       files: { invoices: prev(b.files.invoices), creditMemos: prev(b.files.creditMemos), payments: prev(b.files.payments) } });
   });

@@ -11,7 +11,7 @@ function prevMonth() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-const th = { padding: '7px 10px', textAlign: 'left', fontSize: 9.5, fontWeight: 700, letterSpacing: .6, color: 'var(--cream-30)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' };
+const th = { padding: '7px 10px', textAlign: 'left', fontSize: 9.5, fontWeight: 700, letterSpacing: .6, color: 'var(--cream-30)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap', position: 'sticky', top: 0, background: 'var(--navy)', zIndex: 1 };
 const td = { padding: '6px 10px', fontSize: 11.5, color: 'var(--cream)', whiteSpace: 'nowrap', borderBottom: '1px solid rgba(245,242,235,.04)' };
 
 function Preview({ title, sub, file, fileKey, month }) {
@@ -22,11 +22,11 @@ function Preview({ title, sub, file, fileKey, month }) {
   }
   return (
     <Card title={title} action={<Btn size="sm" variant="ghost" onClick={dl} disabled={busy || !file.total_rows}><Download size={12}/> Download CSV</Btn>}>
-      <div style={{ padding: '10px 16px', fontSize: 12, color: 'var(--cream-60)', lineHeight: 1.5 }}>{sub} <span style={{ color: 'var(--cream-30)' }}>({file.total_rows} row{file.total_rows === 1 ? '' : 's'}; first {Math.min(12, file.total_rows)} shown)</span></div>
+      <div style={{ padding: '10px 16px', fontSize: 12, color: 'var(--cream-60)', lineHeight: 1.5 }}>{sub} <span style={{ color: 'var(--cream-30)' }}>({file.total_rows} row{file.total_rows === 1 ? '' : 's'}{file.total_rows > 10 ? '; scroll to see all' : ''})</span></div>
       {file.total_rows === 0
         ? <div style={{ padding: '4px 16px 16px', fontSize: 12, color: 'var(--cream-30)' }}>Nothing for this month.</div>
-        : <div style={{ overflowX: 'auto' }}>
-            <table style={{ borderCollapse: 'collapse', minWidth: '100%' }}>
+        : <div style={{ overflow: 'auto', maxHeight: 360 }}>
+            <table style={{ borderCollapse: 'separate', borderSpacing: 0, minWidth: '100%' }}>
               <thead><tr>{file.header.map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
               <tbody>{file.rows.map((r, ri) => <tr key={ri}>{r.map((c, ci) => <td key={ci} style={td}>{c}</td>)}</tr>)}</tbody>
             </table>
