@@ -32,6 +32,7 @@ import Enquiries      from './pages/Enquiries';
 import Marketing      from './pages/Marketing';
 import SettingsPage   from './pages/Settings';
 import EventReport    from './pages/EventReport';
+import ExpenseClaims  from './pages/ExpenseClaims';
 
 import { PAWVY_LOGO_WHITE } from './pawvyLogo.js';
 
@@ -70,6 +71,7 @@ const NAV = [
   { section: 'Documents',   items: [
     { path: '/invoices',     label: 'Invoices & Docs', icon: FileText },
     { path: '/month-end',    label: 'Month-End Files', icon: FolderOpen },
+    { path: '/expense-claims', label: 'Expense Claims', icon: Coins },
   ]},
   { section: 'Customers',   items: [
     { path: '/customers',    label: 'Customers',       icon: UserCircle },
@@ -323,6 +325,8 @@ export default function App() {
               <Route path="/sales/event"   element={<EventSale />} />
               <Route path="/sales"         element={<Sales />} />
               <Route path="/event-report" element={<EventReport />} />
+              <Route path="/expense-claims" element={<ExpenseClaims />} />
+              <Route path="/expense-claims/:id" element={<ExpenseClaims />} />
               <Route path="/orders"        element={<PendingOrders />} />
               <Route path="/inventory"     element={<Inventory />} />
               <Route path="/restock"       element={<RestockChecklist />} />

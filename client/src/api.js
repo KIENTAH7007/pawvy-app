@@ -311,3 +311,21 @@ export function fileToDataUrl(file) {
     r.readAsDataURL(file);
   });
 }
+
+// Expense claims (Dec 2026)
+export const claimsApi = {
+  list: () => api.get('/claims'),
+  get: (id) => api.get(`/claims/${id}`),
+  create: (d) => api.post('/claims', d),
+  update: (id, d) => api.put(`/claims/${id}`, d),
+  remove: (id) => api.delete(`/claims/${id}`),
+  addLine: (id, d) => api.post(`/claims/${id}/lines`, d),
+  updateLine: (id, lid, d) => api.put(`/claims/${id}/lines/${lid}`, d),
+  removeLine: (id, lid) => api.delete(`/claims/${id}/lines/${lid}`),
+  removeReceipt: (id, lid, rid) => api.delete(`/claims/${id}/lines/${lid}/receipts/${rid}`),
+  submit: (id, d) => api.post(`/claims/${id}/submit`, d || {}),
+  reopen: (id) => api.post(`/claims/${id}/reopen`, {}),
+  reimburse: (id, d) => api.post(`/claims/${id}/reimburse`, d),
+  unreimburse: (id) => api.post(`/claims/${id}/unreimburse`, {}),
+  pack: (id, fmt) => api.downloadFile(`/claims/${id}/pack/${fmt}`),
+};

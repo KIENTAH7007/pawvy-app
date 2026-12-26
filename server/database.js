@@ -1338,6 +1338,41 @@ function createSchema() {
   try { db.run("ALTER TABLE payments ADD COLUMN bank_ticked INTEGER DEFAULT 0"); } catch(e) {}
   try { db.run("ALTER TABLE payments ADD COLUMN bank_ticked_at DATETIME"); } catch(e) {}
   db.run(`CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)`);
+  // Expense claims (Dec 2026): money KT spends personally for the company, claimed back per quarter / half-year.
+  db.run(`CREATE TABLE IF NOT EXISTS expense_claims (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_number TEXT UNIQUE,
+    title TEXT NOT NULL,
+    claimant TEXT DEFAULT 'KT Goh',
+    period_from TEXT, period_to TEXT,
+    notes TEXT,
+    status TEXT NOT NULL DEFAULT 'Draft',
+    submitted_at TEXT,
+    reimbursed_at TEXT, reimbursed_amount REAL, reimbursed_reference TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+  db.run(`CREATE TABLE IF NOT EXISTS expense_claim_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_id INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    supplier TEXT,
+    market TEXT NOT NULL DEFAULT 'SG',
+    currency TEXT NOT NULL DEFAULT 'SGD',
+    amount REAL NOT NULL,
+    fx_rate REAL,
+    amount_sgd REAL NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+  db.run(`CREATE TABLE IF NOT EXISTS expense_claim_receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    line_id INTEGER NOT NULL,
+    attachment_id INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+  try { db.run('CREATE INDEX IF NOT EXISTS idx_claim_lines_claim ON expense_claim_lines(claim_id)'); } catch(e) {}
+  try { db.run('CREATE INDEX IF NOT EXISTS idx_claim_receipts_line ON expense_claim_receipts(line_id)'); } catch(e) {}
   db.run(`CREATE TABLE IF NOT EXISTS event_transfers (
     event_name TEXT PRIMARY KEY,
     transfer_date TEXT,
