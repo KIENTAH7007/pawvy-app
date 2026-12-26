@@ -62,7 +62,7 @@ module.exports = function(db) {
       const blank = (amtRaw === undefined || amtRaw === null || amtRaw === '') && !desc;
       if (blank) continue;
       const amount = parseFloat(parseFloat(amtRaw).toFixed(2));
-      if (!desc) return { error: 'Each credit line needs a description.' };
+      if (!desc) return { error: 'Each credit line needs a description saying what it is for.' };
       if (!Number.isFinite(amount) || amount <= 0) return { error: `Credit "${desc.slice(0, 40)}" needs an amount greater than 0.` };
       credits.push({ description: desc.slice(0, 200), amount });
     }
@@ -335,6 +335,7 @@ module.exports = function(db) {
   router.post('/generate-soa', (req, res) => {
     const { partner_id, period_start, period_end, period_label, notes, manual_cn_amount } = req.body;
     if (!partner_id || !period_start || !period_end) return res.status(400).json({ error: 'partner_id, period_start, period_end required' });
+    const manualCnDesc = String(req.body.manual_cn_description || '').trim().slice(0, 200);
     const cr = parseCredits(req.body.credits);
     if (cr.error) return res.status(400).json({ error: cr.error });
 
@@ -351,6 +352,8 @@ module.exports = function(db) {
     if (partner.discount_type === 'credit_note') {
       if (manual_cn_amount !== undefined && manual_cn_amount !== '' && manual_cn_amount !== null) {
         cn = { subtotal: null, pct: null, amount: parseFloat(manual_cn_amount) || 0, manual: true };
+        // The accountants see this text next to the credit, so it must say what it is for.
+        if (cn.amount > 0 && !manualCnDesc) return res.status(400).json({ error: 'Say what the manual credit note is for (e.g. "Vanillapup rebate for November").' });
       } else {
         const prior = priorMonthRange(period_start);
         cn = calcVanillapupCN(partner_id, prior.start, prior.end);
@@ -375,7 +378,7 @@ module.exports = function(db) {
     // CN credit line goes FIRST (per requirement: "appears as first-line credit")
     if (cn.amount > 0) {
       const cnDescription = cn.manual
-        ? `Credit Note — manual entry (prior to Pawvy App)`
+        ? `Credit Note — ${manualCnDesc || 'manual entry (prior to Pawvy App)'}`
         : `Credit Note — ${cn.pct}% on prior month orders (${partner.market==='MY'?'RM':'SGD'} ${cn.subtotal.toFixed(2)})`;
       db.run(
         'INSERT INTO invoice_items (invoice_id, product_id, description, qty, unit_price, line_total) VALUES (?,?,?,?,?,?)',

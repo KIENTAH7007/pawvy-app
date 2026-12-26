@@ -6,7 +6,7 @@ import {
   ShoppingBag, Menu, X, Inbox, Truck, Coins, FolderOpen, Scale, ListChecks,
   Calculator, LogOut, UserCircle, MessageSquare, Megaphone
 } from 'lucide-react';
-import { ordersApi, authApi, backupApi } from './api';
+import { ordersApi, authApi, backupApi, otcmApi } from './api';
 
 import Dashboard      from './pages/Dashboard';
 import Sales          from './pages/Sales';
@@ -31,6 +31,7 @@ import Customers      from './pages/Customers';
 import Enquiries      from './pages/Enquiries';
 import Marketing      from './pages/Marketing';
 import SettingsPage   from './pages/Settings';
+import EventReport    from './pages/EventReport';
 
 import { PAWVY_LOGO_WHITE } from './pawvyLogo.js';
 
@@ -50,6 +51,7 @@ const NAV = [
     { path: '/sales/record', label: 'Record Sale',     icon: PlusCircle },
     { path: '/sales/event',  label: 'Event Sale / Direct Sale', icon: ShoppingBag },
     { path: '/sales',        label: 'Sales Ledger',    icon: ClipboardList },
+    { path: '/event-report', label: 'Event Report',    icon: FileText },
     { path: '/orders',       label: 'Pending Orders',  icon: Inbox },
     { path: '/inventory',    label: 'Inventory',       icon: Package },
     { path: '/restock',      label: 'Restock Checklist', icon: ListChecks },
@@ -99,6 +101,7 @@ function Sidebar({ open, onClose }) {
   const isMobile = useIsMobile();
   const [pendingCount, setPendingCount] = useState(0);
   const [backupOverdue, setBackupOverdue] = useState(false);
+  const [monthEndDue, setMonthEndDue] = useState(null);   // { month } while last month's files have not been downloaded
 
   // Backup reminder: "Settings" turns amber when no backup has been downloaded for 7+ days.
   useEffect(() => {
@@ -108,6 +111,16 @@ function Sidebar({ open, onClose }) {
     const t = setInterval(check, 10 * 60 * 1000);
     window.addEventListener('pawvy:backup-updated', check);
     return () => { clearInterval(t); window.removeEventListener('pawvy:backup-updated', check); };
+  }, []);
+  // Month-End Files reminder: from the 1st of a month the tab is highlighted until the previous
+  // month's zip has been downloaded (shared by the whole team, like the backup reminder).
+  useEffect(() => {
+    if (isOps()) return undefined;
+    function check() { otcmApi.reminder().then(r => setMonthEndDue(r.pending ? r : null)).catch(() => {}); }
+    check();
+    const t = setInterval(check, 10 * 60 * 1000);
+    window.addEventListener('pawvy:monthend-updated', check);
+    return () => { clearInterval(t); window.removeEventListener('pawvy:monthend-updated', check); };
   }, []);
   const settingsActive = loc.pathname.startsWith('/settings');
 
@@ -179,13 +192,17 @@ function Sidebar({ open, onClose }) {
                     <div style={{
                       display:'flex', alignItems:'center', gap:9,
                       padding:'9px 16px', fontSize:12, fontWeight:500,
-                      color: active ? 'var(--orange)' : 'var(--cream-60)',
+                      color: item.path === '/month-end' && monthEndDue ? '#f5a524' : (active ? 'var(--orange)' : 'var(--cream-60)'),
+                      fontWeight: item.path === '/month-end' && monthEndDue ? 700 : 500,
                       background: active ? 'rgba(243,111,74,.09)' : 'transparent',
                       borderLeft: `2px solid ${active ? 'var(--orange)' : 'transparent'}`,
                       transition:'all .15s', cursor:'pointer',
                     }}>
                       <Icon size={15} />
                       {item.label}
+                      {item.path === '/month-end' && monthEndDue && (
+                        <span title={`${monthEndDue.month} files not downloaded yet`} style={{ marginLeft:'auto', width:8, height:8, borderRadius:'50%', background:'#f5a524' }}/>
+                      )}
                       {item.path === '/orders' && pendingCount > 0 && (
                         <span style={{
                           marginLeft: 'auto', background: 'var(--orange)', color: 'var(--navy)',
@@ -305,6 +322,7 @@ export default function App() {
               <Route path="/sales/record"  element={<RecordSale />} />
               <Route path="/sales/event"   element={<EventSale />} />
               <Route path="/sales"         element={<Sales />} />
+              <Route path="/event-report" element={<EventReport />} />
               <Route path="/orders"        element={<PendingOrders />} />
               <Route path="/inventory"     element={<Inventory />} />
               <Route path="/restock"       element={<RestockChecklist />} />

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { curLabel } from '../utils/curLabel.js';
 import { Trash2 } from 'lucide-react';
-import { costsApi } from '../api';
+import { costsApi, ledgerApi } from '../api';
 import { Page, Table, Badge, Btn, Modal, FormRow, Input, Select, KpiCard, fmt, MarketBadge } from '../components/ui';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, CartesianGrid } from 'recharts';
 import { currentMonthRange, localDateStr } from '../utils/dates';
@@ -25,6 +25,8 @@ export default function Costs() {
   const [modal,setModal]=useState(false);
   const [form,setForm]=useState({date:localDateStr(),market:'SG'});
   const [saving,setSaving]=useState(false);
+  const [eventNames,setEventNames]=useState([]);
+  useEffect(()=>{ledgerApi.eventNames().then(setEventNames).catch(()=>{});},[modal]);
   const defaultRange = currentMonthRange();
   const [dateFrom, setDateFrom] = useState(defaultRange.from);
   const [dateTo, setDateTo] = useState(defaultRange.to);
@@ -59,7 +61,11 @@ export default function Costs() {
   const cols=[
     {key:'date',label:'Date',render:v=>fmt.date(v)},
     {key:'category',label:'Category',render:v=><Badge color={CAT_C[v]||'#888'}>{v}</Badge>},
-    {key:'description',label:'Description'},{key:'market',label:'Mkt',render:v=><MarketBadge market={v}/>},
+    {key:'description',label:'Description',render:(v,row)=>(
+      <span>{v}
+        {row.event_name && <span style={{marginLeft:8,fontSize:10,padding:'1px 7px',borderRadius:10,background:'rgba(127,119,221,.18)',color:'#b3adf0'}}>{row.event_name}</span>}
+        {row.paid_by==='personal' && <span style={{marginLeft:6,fontSize:10,padding:'1px 7px',borderRadius:10,background:'rgba(251,191,36,.15)',color:'#fbbf24'}}>Paid by KT</span>}
+      </span>)},{key:'market',label:'Mkt',render:v=><MarketBadge market={v}/>},
     {key:'receipt_ref',label:'Ref',render:v=>v||'—'},
     {key:'amount',label:'Amount',align:'right',render:(v,row)=><span style={{fontWeight:700,color:'#f87171'}}>{row.market==='MY'?'RM':'SGD'} {parseFloat(v).toFixed(2)}</span>},
     {key:'actions',label:'',align:'right',render:(_,row)=>(
@@ -167,6 +173,23 @@ export default function Costs() {
             </Select>
             <Input label="Receipt Ref" value={form.receipt_ref||''} onChange={e=>sf('receipt_ref',e.target.value)} placeholder="Optional"/>
           </FormRow>
+          <FormRow cols={2}>
+            <div style={{display:'flex',flexDirection:'column',gap:5}}>
+              <span style={{fontSize:11,fontWeight:600,color:'var(--cream-60)',letterSpacing:.5,textTransform:'uppercase'}}>Event (optional)</span>
+              <input list="pawvy-cost-events" value={form.event_name||''} onChange={e=>sf('event_name',e.target.value)} placeholder="Same name as on the Event Sale screen"
+                style={{background:'var(--navy-light)',border:'1px solid var(--border)',borderRadius:7,padding:'9px 12px',color:'var(--cream)',fontSize:13}}/>
+              <datalist id="pawvy-cost-events">{eventNames.map(n=><option key={n} value={n}/>)}</datalist>
+            </div>
+            <Select label="Paid by" value={form.paid_by||'company'} onChange={e=>sf('paid_by',e.target.value)}>
+              <option value="company">The company</option>
+              <option value="personal">KT personally</option>
+            </Select>
+          </FormRow>
+          {form.paid_by==='personal' && (
+            <div style={{fontSize:11,color:'var(--cream-30)',lineHeight:1.5,marginTop:-6}}>
+              Costs you paid yourself are taken off the event takings before you transfer them to the company, so they show in the event report. Leave the event name empty if this cost is not for an event.
+            </div>
+          )}
           <Btn onClick={save} disabled={saving} size="lg" style={{justifyContent:'center'}}>{saving?'Saving…':'Save Cost'}</Btn>
         </div>
       </Modal>

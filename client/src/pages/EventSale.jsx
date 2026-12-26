@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, Plus, Trash2 } from 'lucide-react';
-import { brandsApi, productsApi, salesApi } from '../api';
+import { brandsApi, productsApi, salesApi, ledgerApi } from '../api';
 import { Page, Card, Input, Select, Btn } from '../components/ui';
 import { localDateStr } from '../utils/dates';
 import useFxRate from '../utils/useFxRate';
@@ -39,6 +39,12 @@ export default function EventSale() {
   const sgd = v => `${cur} ${parseFloat(v||0).toFixed(2)}`;   // (name kept) money in the selected market's currency
   const [lines,  setLines] = useState([{ ...EMPTY }]);
   const [notes,  setNotes] = useState('');
+  // Event name and how the customer paid: needed for the event sales report (OTCM).
+  // Remembered between sales so a busy event day does not mean retyping them.
+  const [eventName, setEventName] = useState(() => { try { return localStorage.getItem('pawvy_event_name') || ''; } catch { return ''; } });
+  const [payMethod, setPayMethod] = useState(() => { try { return localStorage.getItem('pawvy_event_paymethod') || ''; } catch { return ''; } });
+  const [eventNames, setEventNames] = useState([]);
+  useEffect(() => { ledgerApi.eventNames().then(setEventNames).catch(() => {}); }, []);
   const [brands, setBrands]= useState([]);
   const [pbb,    setPbb]   = useState({});
   const [saving, setSaving]= useState(false);
@@ -112,6 +118,9 @@ export default function EventSale() {
   async function handleSave() {
     const valid = lines.filter(l => l.product_id && l.qty && l.unit_price);
     if (!date || valid.length === 0) { setError('Add at least one complete product line.'); return; }
+    const evName = eventName.trim();
+    if (channel === 'Event Sale' && !evName) { setError('Enter the event name (e.g. Pet Expo 2026). The event sales report is built from it.'); return; }
+    if (evName && !payMethod) { setError('Choose how the customer paid (PayNow, cash, card…). The event sales report shows it.'); return; }
     setSaving(true); setError('');
     try {
       for (const l of valid) {
@@ -132,6 +141,7 @@ export default function EventSale() {
         await salesApi.create({
           date, product_id: l.product_id, partner_id: null,
           channel, market,
+          event_name: evName || null, pay_method: evName ? payMethod : (payMethod || null),
           qty:              parseInt(l.qty),
           unit_cost:        parseFloat(l._unit_cost) || 0,   // always SGD; the server saves the MYR rate on MY sales
           unit_price:       c.price,                              // full RRP, not net
@@ -147,6 +157,7 @@ export default function EventSale() {
           ].filter(Boolean).join(' | ') || null,
         });
       }
+      try { localStorage.setItem('pawvy_event_name', evName); localStorage.setItem('pawvy_event_paymethod', payMethod); } catch { /* storage unavailable */ }
       setSaved(true);
       setTimeout(() => { setSaved(false); setLines([{ ...EMPTY }]); setNotes(''); setShippingCharged(''); setShippingCost(''); setProcessingFee(''); }, 2000);
     } catch(e) { setError(e.message); }
@@ -168,6 +179,21 @@ export default function EventSale() {
             </Select>
             <div style={{fontSize:11,color:'var(--cream-30)',paddingTop:20}}>
               Price: <strong style={{color:'var(--orange)'}}>RRP</strong>
+            </div>
+          </div>
+          <div style={{padding:'0 16px 12px',display:'flex',alignItems:'flex-end',gap:16,flexWrap:'wrap'}}>
+            <div style={{display:'flex',flexDirection:'column',gap:5,width:260}}>
+              <span style={{fontSize:11,fontWeight:600,color:'var(--cream-60)',letterSpacing:.5,textTransform:'uppercase'}}>Event name{channel==='Event Sale'?' *':''}</span>
+              <input list="pawvy-event-names" value={eventName} onChange={e=>setEventName(e.target.value)} placeholder="e.g. Pet Expo 2026"
+                style={{background:'var(--navy-light)',border:'1px solid var(--border)',borderRadius:7,padding:'9px 12px',color:'var(--cream)',fontSize:13}}/>
+              <datalist id="pawvy-event-names">{eventNames.map(n => <option key={n} value={n}/>)}</datalist>
+            </div>
+            <Select label={`Paid by${eventName.trim()?' *':''}`} value={payMethod} onChange={e=>setPayMethod(e.target.value)} style={{width:190}}>
+              <option value="">— Choose —</option>
+              {['PayNow','Cash','Card','Touch n Go','Bank transfer','Other'].map(m => <option key={m} value={m}>{m}</option>)}
+            </Select>
+            <div style={{fontSize:11,color:'var(--cream-30)',maxWidth:340,lineHeight:1.5}}>
+              Both stay filled in for the next sale. Event costs are entered under Operating Costs with the same event name.
             </div>
           </div>
         </Card>

@@ -265,6 +265,21 @@ export const otcmApi = {
   preview: (month) => api.get(`/otcm/month?month=${month}`),
   csv: (file, month) => api.downloadFile(`/otcm/month/csv/${file}?month=${month}`),
   zip: (month) => api.downloadFile(`/otcm/month/zip?month=${month}`),
+  pack: (month, market) => api.get(`/otcm/pack?month=${month}&market=${market}`),
+  packFile: (fmt, month, market) => api.downloadFile(`/otcm/pack/${fmt}?month=${month}&market=${market}`),
+  tick: (ids, ticked) => api.post('/otcm/payments/tick', { ids, ticked }),
+  reminder: () => api.get('/otcm/reminder'),
+  reminderConfirm: (month) => api.post('/otcm/reminder/confirm', { month }),
+};
+
+// Sales Ledger exports and event sales reports (Dec 2026)
+export const ledgerApi = {
+  exportFile: (q) => api.downloadFile(`/ledger/export?${new URLSearchParams(q)}`),
+  events: () => api.get('/ledger/events'),
+  eventNames: () => api.get('/ledger/event-names'),
+  eventReport: (q) => api.get(`/ledger/event-report?${new URLSearchParams(q)}`),
+  eventReportFile: (q) => api.downloadFile(`/ledger/event-report?${new URLSearchParams(q)}`),
+  setTransfer: (d) => api.put('/ledger/event-transfer', d),
 };
 
 // Save a downloaded Blob under its filename (same approach the other exports use)

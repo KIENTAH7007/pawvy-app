@@ -51,6 +51,8 @@ module.exports = function costsRouter(db) {
 
   router.post('/', (req, res) => {
     const { date, category, description, amount, market, receipt_ref } = req.body;
+    const paid_by = req.body.paid_by === 'personal' ? 'personal' : 'company';
+    const event_name = (req.body.event_name && String(req.body.event_name).trim()) || null;
     if (!date || !category || !description || !amount) {
       return res.status(400).json({ error: 'date, category, description, amount are required' });
     }
@@ -59,14 +61,17 @@ module.exports = function costsRouter(db) {
     let st;
     try { st = fxLib.stamp(db, mkt, date); } catch (e) { return res.status(e.status || 500).json({ error: e.message }); }
     const result = db.run(
-      'INSERT INTO operating_costs (date, category, description, amount, market, receipt_ref, currency, fx_rate) VALUES (?,?,?,?,?,?,?,?)',
-      [date, category, description, amount, mkt, receipt_ref||null, st.currency, st.fx_rate]
+      'INSERT INTO operating_costs (date, category, description, amount, market, receipt_ref, currency, fx_rate, paid_by, event_name) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [date, category, description, amount, mkt, receipt_ref||null, st.currency, st.fx_rate, paid_by, event_name]
     );
     res.status(201).json(db.queryOne('SELECT * FROM operating_costs WHERE id = ?', [result.lastID]));
   });
 
   router.put('/:id', (req, res) => {
     const { date, category, description, amount, market, receipt_ref } = req.body;
+    const prev = db.queryOne('SELECT paid_by, event_name FROM operating_costs WHERE id=?', [req.params.id]) || {};
+    const paid_by = req.body.paid_by === undefined ? (prev.paid_by || 'company') : (req.body.paid_by === 'personal' ? 'personal' : 'company');
+    const event_name = req.body.event_name === undefined ? (prev.event_name || null) : ((req.body.event_name && String(req.body.event_name).trim()) || null);
     const mkt = market || 'SG';
     const old = db.queryOne('SELECT market, date, fx_rate FROM operating_costs WHERE id=?', [req.params.id]);
     let st;
@@ -75,8 +80,8 @@ module.exports = function costsRouter(db) {
         ? { currency: mkt === 'MY' ? 'MYR' : 'SGD', fx_rate: mkt === 'MY' ? old.fx_rate : null }
         : fxLib.stamp(db, mkt, date);
     } catch (e) { return res.status(e.status || 500).json({ error: e.message }); }
-    db.run('UPDATE operating_costs SET date=?,category=?,description=?,amount=?,market=?,receipt_ref=?,currency=?,fx_rate=? WHERE id=?',
-      [date, category, description, amount, mkt, receipt_ref, st.currency, st.fx_rate, req.params.id]);
+    db.run('UPDATE operating_costs SET date=?,category=?,description=?,amount=?,market=?,receipt_ref=?,currency=?,fx_rate=?,paid_by=?,event_name=? WHERE id=?',
+      [date, category, description, amount, mkt, receipt_ref, st.currency, st.fx_rate, paid_by, event_name, req.params.id]);
     res.json(db.queryOne('SELECT * FROM operating_costs WHERE id = ?', [req.params.id]));
   });
 

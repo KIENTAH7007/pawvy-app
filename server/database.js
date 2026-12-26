@@ -1330,6 +1330,20 @@ function createSchema() {
   )`);
   try { db.run("CREATE INDEX IF NOT EXISTS idx_payments_invoice ON payments(invoice_id)"); } catch(e) {}
   try { db.run("CREATE INDEX IF NOT EXISTS idx_payments_paid_at ON payments(paid_at)"); } catch(e) {}
+  // Part 2 (Dec 2026): event reports, who paid an event cost, bank tick-off
+  try { db.run("ALTER TABLE sales ADD COLUMN event_name TEXT"); } catch(e) {}
+  try { db.run("ALTER TABLE sales ADD COLUMN pay_method TEXT"); } catch(e) {}
+  try { db.run("ALTER TABLE operating_costs ADD COLUMN paid_by TEXT DEFAULT 'company'"); } catch(e) {}
+  try { db.run("ALTER TABLE operating_costs ADD COLUMN event_name TEXT"); } catch(e) {}
+  try { db.run("ALTER TABLE payments ADD COLUMN bank_ticked INTEGER DEFAULT 0"); } catch(e) {}
+  try { db.run("ALTER TABLE payments ADD COLUMN bank_ticked_at DATETIME"); } catch(e) {}
+  db.run(`CREATE TABLE IF NOT EXISTS event_transfers (
+    event_name TEXT PRIMARY KEY,
+    transfer_date TEXT,
+    amount REAL,
+    reference TEXT,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
   // Any pre-existing MY rows get the right currency label (their fx_rate is
   // back-filled from the rate table once rates exist — see lib/fx.js).
   try { db.run("UPDATE sales SET currency='MYR' WHERE market='MY' AND (currency IS NULL OR currency='SGD')"); } catch(e) {}

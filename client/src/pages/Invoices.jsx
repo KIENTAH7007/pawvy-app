@@ -261,13 +261,14 @@ function CreditLinesEditor({ lines, setLines, cur }) {
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom: lines.length ? 8 : 0}}>
         <div>
           <div style={{fontSize:10,fontWeight:700,letterSpacing:.8,textTransform:'uppercase',color:'var(--cream-30)'}}>Credit / adjustment (optional)</div>
-          <div style={{fontSize:10.5,color:'var(--cream-30)',marginTop:2}}>Deducted from the total and shown as a line on the document. Leave empty for none.</div>
+          <div style={{fontSize:10.5,color:'var(--cream-30)',marginTop:2}}>Deducted from the total and shown as a line on the document. Say what each credit is for. Leave empty for none.</div>
         </div>
         <Btn variant="ghost" size="sm" onClick={()=>setLines(ls => ls.length >= 10 ? ls : [...ls, { description:'', amount:'' }])}>+ Add credit line</Btn>
       </div>
       {lines.map((l, i) => (
         <div key={i} style={{display:'flex',gap:8,alignItems:'flex-end',marginTop:i?8:0}}>
-          <Input label={i===0?'Description':undefined} value={l.description} onChange={e=>set(i,'description',e.target.value)} placeholder="e.g. Credit – damaged goods, INV-20261015-002" style={{flex:1}}/>
+          <Input label={i===0?'What is this credit for? *':undefined} value={l.description} onChange={e=>set(i,'description',e.target.value)} placeholder="e.g. Return of 3 damaged bags, INV-20261015-002" style={{flex:1}}
+            error={String(l.amount ?? '').trim() !== '' && !(l.description || '').trim() ? 'Required' : undefined}/>
           <Input label={i===0?`Amount (${cur})`:undefined} type="number" step="0.01" min="0" value={l.amount} onChange={e=>set(i,'amount',e.target.value)} style={{width:130}}/>
           <Btn variant="ghost" size="sm" onClick={()=>setLines(ls => ls.filter((_, j) => j !== i))}>✕</Btn>
         </div>
@@ -617,6 +618,7 @@ function GenerateSOAModal({ open, onClose, partners, onGenerated }) {
   const [month, setMonth]         = useState(() => localMonthStr());
   const [credits, setCredits]     = useState([]);
   const [manualCn, setManualCn]   = useState(''); // one-off override — see server/routes/invoices.js
+  const [manualCnDesc, setManualCnDesc] = useState('');   // what the manual credit note is for (required with an amount)
   const [preview, setPreview]     = useState(null);
   const [loading, setLoading]     = useState(false);
   const [saving, setSaving]       = useState(false);
@@ -657,7 +659,7 @@ function GenerateSOAModal({ open, onClose, partners, onGenerated }) {
       const { start, end } = periodRange(month);
       const label = new Date(start).toLocaleString('default',{month:'long',year:'numeric'});
       const body = { partner_id: partnerId, period_start: start, period_end: end, period_label: label };
-      if (manualCn !== '') body.manual_cn_amount = manualCn;
+      if (manualCn !== '') { body.manual_cn_amount = manualCn; body.manual_cn_description = manualCnDesc.trim(); }
       const cl = creditsToSend(credits);
       if (cl.length) body.credits = cl;
       const res = await invoicesApi.generateSOA(body);
@@ -705,6 +707,11 @@ function GenerateSOAModal({ open, onClose, partners, onGenerated }) {
               value={manualCn} onChange={e=>setManualCn(e.target.value)}
               style={{width:340}}
             />
+            {manualCn !== '' && (
+              <Input label="What is this credit note for? *" value={manualCnDesc} onChange={e=>setManualCnDesc(e.target.value)}
+                placeholder="e.g. Vanillapup rebate for November" style={{width:340}}
+                error={!manualCnDesc.trim() ? 'Required: the accountants read this wording' : undefined}/>
+            )}
             <div style={{fontSize:10.5,color:'var(--cream-30)'}}>
               Use this only when the prior month's sales aren't in Pawvy App yet (e.g. a partner's first SOA after switching over). Once real sales data covers the prior month, leave this blank — it'll calculate automatically as usual.
             </div>
@@ -757,7 +764,7 @@ function GenerateSOAModal({ open, onClose, partners, onGenerated }) {
 
         {error && <div style={{color:'#f87171',fontSize:12}}>{error}</div>}
         <div style={{display:'flex',gap:10}}>
-          <Btn onClick={generate} disabled={saving||!preview||preview.invoices.length===0} size="lg" style={{flex:1,justifyContent:'center'}}>
+          <Btn onClick={generate} disabled={saving||!preview||preview.invoices.length===0||(manualCn!==''&&parseFloat(manualCn)>0&&!manualCnDesc.trim())} size="lg" style={{flex:1,justifyContent:'center'}}>
             {saving?'Generating…':<><FileSpreadsheet size={14}/> Generate SOA</>}
           </Btn>
           <Btn variant="ghost" onClick={onClose}>Cancel</Btn>

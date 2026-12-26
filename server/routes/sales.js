@@ -36,46 +36,62 @@ const COGS_EXPR = `ROUND(${money.cogs('native')}, 2)`;
 // writing the formula out again.
 const PROFIT_RAW_EXPR = money.profit('native');
 
+// The Sales Ledger query. Used by the screen (GET /api/sales) and by the ledger
+// and event-report exports, so they always show the same rows.
+// Brand and partner can be a list ("1,2" in brand_ids / partner_ids) as well as
+// the single brand_id / partner_id the old screen sent.
+function csvIds(v) {
+  return String(v || '').split(',').map(x => parseInt(x, 10)).filter(n => Number.isFinite(n));
+}
+function salesRows(db, q) {
+  const { market, brand_id, partner_id, channel, date_from, date_to, limit, show_voided, event_name } = q;
+  const brandIds = csvIds(q.brand_ids || brand_id);
+  const partnerIds = csvIds(q.partner_ids || partner_id);
+
+  let sql = `
+    SELECT
+      s.*,
+      p.item_series, p.variation, p.barcode,
+      b.id AS brand_id, b.name AS brand_name, b.color AS brand_color,
+      pt.company_name AS partner_name,
+      inv.invoice_number AS invoice_number, inv.status AS invoice_status,
+      ${REVENUE_EXPR} AS revenue,
+      ${COGS_EXPR} AS cogs,
+      ${PROFIT_EXPR} AS profit,
+      ROUND((s.unit_price - s.unit_cost * ${money.FX}) / CASE WHEN s.unit_price=0 THEN 1 ELSE s.unit_price END * 100, 1) AS margin_pct
+    FROM sales s
+    JOIN products  p  ON p.id  = s.product_id
+    JOIN brands    b  ON b.id  = p.brand_id
+    LEFT JOIN partners pt ON pt.id = s.partner_id
+    LEFT JOIN invoices inv ON inv.id = s.invoice_id
+    WHERE 1=1
+  `;
+  const params = [];
+
+  // Hide voided by default unless explicitly requested
+  if (show_voided !== 'true') { sql += ' AND COALESCE(s.voided,0) = 0'; }
+
+  if (market)     { sql += ' AND s.market = ?';          params.push(market); }
+  if (brandIds.length)   { sql += ` AND b.id IN (${brandIds.map(() => '?').join(',')})`;          params.push(...brandIds); }
+  if (partnerIds.length) { sql += ` AND s.partner_id IN (${partnerIds.map(() => '?').join(',')})`; params.push(...partnerIds); }
+  if (channel)    { sql += ' AND s.channel = ?';         params.push(channel); }
+  if (event_name) { sql += ' AND s.event_name = ?';      params.push(event_name); }
+  if (date_from)  { sql += ' AND s.date >= ?';           params.push(date_from); }
+  if (date_to)    { sql += ' AND s.date <= ?';           params.push(date_to); }
+
+  sql += ' ORDER BY s.date DESC, s.created_at DESC';
+  if (limit)      { sql += ' LIMIT ?'; params.push(parseInt(limit)); }
+
+  return db.query(sql, params);
+}
+
 module.exports = function(db, inventoryRouter) {
   const router = Router();
 
 
   // GET sales with rich joined data + computed profit
   router.get('/', (req, res) => {
-    const { market, brand_id, partner_id, channel, date_from, date_to, limit, show_voided } = req.query;
-
-    let sql = `
-      SELECT
-        s.*,
-        p.item_series, p.variation, p.barcode,
-        b.id AS brand_id, b.name AS brand_name, b.color AS brand_color,
-        pt.company_name AS partner_name,
-        ${REVENUE_EXPR} AS revenue,
-        ${COGS_EXPR} AS cogs,
-        ${PROFIT_EXPR} AS profit,
-        ROUND((s.unit_price - s.unit_cost * ${money.FX}) / CASE WHEN s.unit_price=0 THEN 1 ELSE s.unit_price END * 100, 1) AS margin_pct
-      FROM sales s
-      JOIN products  p  ON p.id  = s.product_id
-      JOIN brands    b  ON b.id  = p.brand_id
-      LEFT JOIN partners pt ON pt.id = s.partner_id
-      WHERE 1=1
-    `;
-    const params = [];
-
-    // Hide voided by default unless explicitly requested
-    if (show_voided !== 'true') { sql += ' AND COALESCE(s.voided,0) = 0'; }
-
-    if (market)     { sql += ' AND s.market = ?';          params.push(market); }
-    if (brand_id)   { sql += ' AND b.id = ?';              params.push(brand_id); }
-    if (partner_id) { sql += ' AND s.partner_id = ?';      params.push(partner_id); }
-    if (channel)    { sql += ' AND s.channel = ?';         params.push(channel); }
-    if (date_from)  { sql += ' AND s.date >= ?';           params.push(date_from); }
-    if (date_to)    { sql += ' AND s.date <= ?';           params.push(date_to); }
-
-    sql += ' ORDER BY s.date DESC, s.created_at DESC';
-    if (limit)      { sql += ' LIMIT ?'; params.push(parseInt(limit)); }
-
-    res.json(db.query(sql, params));
+    res.json(salesRows(db, req.query));
   });
 
   // GET summary totals (for dashboard)
@@ -198,7 +214,7 @@ module.exports = function(db, inventoryRouter) {
       qty, unit_cost, unit_price,
       platform_fee_pct, platform_fee_amt,
       shipping_charged, shipping_cost,
-      notes
+      notes, event_name, pay_method
     } = req.body;
 
     if (!date || !product_id || !channel || !qty || unit_price === undefined) {
@@ -224,13 +240,14 @@ module.exports = function(db, inventoryRouter) {
     const result = db.run(`
       INSERT INTO sales
         (date, product_id, partner_id, channel, market, qty, unit_cost, unit_price,
-         platform_fee_pct, platform_fee_amt, shipping_charged, shipping_cost, notes, currency, fx_rate)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         platform_fee_pct, platform_fee_amt, shipping_charged, shipping_cost, notes, currency, fx_rate, event_name, pay_method)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `, [
       date, product_id, partner_id || null, channel, mkt,
       qty, cost, unit_price, fee_pct, fee_amt,
       shipping_charged || 0, shipping_cost || 0,
-      notes || null, st.currency, st.fx_rate
+      notes || null, st.currency, st.fx_rate,
+      (event_name && String(event_name).trim()) || null, (pay_method && String(pay_method).trim()) || null
     ]);
 
     const sale = db.queryOne(`
@@ -394,3 +411,5 @@ module.exports = function(db, inventoryRouter) {
 
   return router;
 };
+
+module.exports.salesRows = salesRows;

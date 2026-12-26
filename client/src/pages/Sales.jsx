@@ -1,12 +1,89 @@
 import React, { useState, useEffect } from 'react';
 import { curLabel } from '../utils/curLabel.js';
 import { useNavigate } from 'react-router-dom';
-import { api, salesApi, brandsApi, partnersApi } from '../api';
+import { api, salesApi, brandsApi, partnersApi, ledgerApi, saveBlob } from '../api';
 import { Page, Select, Input, Badge, Btn, Modal, fmt, MarketBadge, MARKET_COLORS } from '../components/ui';
-import { Ban, Mail, Pencil, FileText } from 'lucide-react';
+import { Ban, Mail, Pencil, FileText, Download, Columns3, ChevronDown } from 'lucide-react';
 import { currentMonthRange, localDateStr } from '../utils/dates';
 
 const MARKETPLACE = ['Shopee','Lazada','Amazon','TikTok Shop'];
+
+// Columns of the ledger. Ticked columns are shown on screen AND in the Excel/PDF export.
+// The first twelve are what the screen always showed; the rest are new.
+const LEDGER_COLS = [
+  { key:'date',      label:'Date',            on:true  },
+  { key:'brand',     label:'Brand',           on:true  },
+  { key:'product',   label:'Product',         on:true  },
+  { key:'channel',   label:'Channel',         on:true  },
+  { key:'partner',   label:'Partner',         on:true  },
+  { key:'market',    label:'Market',          on:true  },
+  { key:'qty',       label:'Qty',             on:true  },
+  { key:'unit',      label:'Unit price',      on:true  },
+  { key:'discount',  label:'Discount / fee',  on:true  },
+  { key:'shipping',  label:'Shipping',        on:true  },
+  { key:'revenue',   label:'Revenue',         on:true  },
+  { key:'profit',    label:'Profit',          on:true  },
+  { key:'invoice',   label:'Invoice # and payment status', on:true },
+  { key:'event',     label:'Event',           on:false },
+  { key:'paymethod', label:'Payment method (events)', on:false },
+  { key:'cost',      label:'Unit cost (SGD)', on:false },
+];
+const COLS_KEY = 'pawvy_ledger_columns';
+function loadCols() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLS_KEY) || 'null');
+    if (Array.isArray(saved) && saved.length) return LEDGER_COLS.filter(c => saved.includes(c.key)).map(c => c.key);
+  } catch { /* fall through to defaults */ }
+  return LEDGER_COLS.filter(c => c.on).map(c => c.key);
+}
+
+// A pick-any list shown as chips (brand / partner filters).
+function MultiPick({ label, options, value, onChange, width, placeholder }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = React.useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const chosen = options.filter(o => value.includes(o.id));
+  const shownOpts = options.filter(o => o.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const toggle = (id) => onChange(value.includes(id) ? value.filter(v => v !== id) : [...value, id]);
+  return (
+    <div ref={ref} style={{ position:'relative', width }}>
+      <div style={{ fontSize:11, fontWeight:600, color:'var(--cream-60)', letterSpacing:.5, textTransform:'uppercase', marginBottom:5 }}>{label}</div>
+      <div data-testid={`pick-${label.split(' ')[0].toLowerCase()}`} onClick={() => setOpen(o => !o)} style={{ minHeight:36, boxSizing:'border-box', padding:'4px 8px', background:'var(--navy-light)', border:'1px solid var(--border)', borderRadius:7, display:'flex', flexWrap:'wrap', gap:5, alignItems:'center', cursor:'pointer' }}>
+        {chosen.length === 0 && <span style={{ fontSize:12, color:'var(--cream-30)' }}>{placeholder}</span>}
+        {chosen.slice(0, 3).map(o => (
+          <span key={o.id} style={{ padding:'2px 8px', borderRadius:12, background:'rgba(245,242,235,.08)', border:'1px solid var(--border)', fontSize:11, color:'var(--cream)', display:'inline-flex', gap:5, alignItems:'center' }}>
+            {o.name}
+            <span onClick={(e) => { e.stopPropagation(); toggle(o.id); }} style={{ cursor:'pointer', color:'var(--cream-60)' }} title="Remove">×</span>
+          </span>
+        ))}
+        {chosen.length > 3 && <span style={{ fontSize:11, color:'var(--cream-60)' }}>+{chosen.length - 3} more</span>}
+        <ChevronDown size={13} style={{ marginLeft:'auto', color:'var(--cream-30)' }}/>
+      </div>
+      {open && (
+        <div style={{ position:'absolute', zIndex:50, top:'100%', left:0, right:0, marginTop:4, background:'var(--navy)', border:'1px solid var(--border)', borderRadius:8, boxShadow:'0 8px 24px rgba(0,0,0,.45)', maxHeight:300, overflow:'auto' }}>
+          <div style={{ padding:8, position:'sticky', top:0, background:'var(--navy)', borderBottom:'1px solid var(--border)' }}>
+            <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Type to search"
+              style={{ width:'100%', boxSizing:'border-box', background:'var(--navy-light)', border:'1px solid var(--border)', borderRadius:6, padding:'6px 8px', color:'var(--cream)', fontSize:12 }}/>
+            {value.length > 0 && <div onClick={() => onChange([])} style={{ fontSize:11, color:'var(--orange)', cursor:'pointer', marginTop:6 }}>Clear selection</div>}
+          </div>
+          {shownOpts.map(o => (
+            <label key={o.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'7px 12px', fontSize:12, color:'var(--cream)', cursor:'pointer' }}>
+              <input type="checkbox" checked={value.includes(o.id)} onChange={() => toggle(o.id)} style={{ accentColor:'var(--orange)' }}/>
+              {o.name}
+            </label>
+          ))}
+          {shownOpts.length === 0 && <div style={{ padding:12, fontSize:12, color:'var(--cream-30)' }}>No match.</div>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Sales() {
   const nav = useNavigate();
@@ -15,7 +92,19 @@ export default function Sales() {
   const [partners, setPartners] = useState([]);
   const [loading,  setLoading]  = useState(true);
   const defaultRange = currentMonthRange();
-  const [filters,  setFilters]  = useState({ brand_id:'', partner_id:'', date_from:defaultRange.from, date_to:defaultRange.to, market:'' });
+  const [filters,  setFilters]  = useState({ brand_ids:[], partner_ids:[], date_from:defaultRange.from, date_to:defaultRange.to, market:'' });
+  const [visCols, setVisCols] = useState(loadCols);
+  const [colsOpen, setColsOpen] = useState(false);
+  const [exporting, setExporting] = useState('');
+  const colsRef = React.useRef(null);
+  const showCol = (k) => visCols.includes(k);
+  useEffect(() => { try { localStorage.setItem(COLS_KEY, JSON.stringify(visCols)); } catch { /* storage unavailable */ } }, [visCols]);
+  useEffect(() => {
+    if (!colsOpen) return undefined;
+    const close = (e) => { if (colsRef.current && !colsRef.current.contains(e.target)) setColsOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [colsOpen]);
   const [mailingOnly, setMailingOnly] = useState(false); // show only sales still waiting to be mailed (any date)
   const [voidConfirm, setVoidConfirm] = useState(null); // sale id pending void
   const [mailingInfoModal, setMailingInfoModal] = useState(null); // sale row pending mailing-info view
@@ -95,8 +184,8 @@ export default function Sales() {
   const load = (f = filters) => {
     setLoading(true);
     const q = {};
-    if (f.brand_id)   q.brand_id   = f.brand_id;
-    if (f.partner_id) q.partner_id = f.partner_id;
+    if (f.brand_ids.length)   q.brand_ids   = f.brand_ids.join(',');
+    if (f.partner_ids.length) q.partner_ids = f.partner_ids.join(',');
     if (f.date_from && !mailingOnly) q.date_from = f.date_from;
     if (f.date_to && !mailingOnly)   q.date_to   = f.date_to;
     if (f.market)     q.market     = f.market;
@@ -111,7 +200,7 @@ export default function Sales() {
   const setF = (k, v) => setFilters(f => ({ ...f, [k]: v }));
   // "Has filter" now only flags brand/partner/market — the date range always has
   // a value (defaults to this month), so it shouldn't make Clear appear permanently.
-  const hasFilter = filters.brand_id || filters.partner_id || filters.market;
+  const hasFilter = filters.brand_ids.length || filters.partner_ids.length || filters.market;
   const isCurrentMonthOnly = filters.date_from === defaultRange.from && filters.date_to === defaultRange.to;
 
   // Each sale is in its own market's currency — never add SGD and MYR together.
@@ -123,6 +212,21 @@ export default function Sales() {
     m[c].r += (s.revenue||0); m[c].p += (s.profit||0); m[c].q += s.qty;
     return m;
   }, {});
+
+  // Excel / PDF of exactly the rows and columns on screen (same filters, same ticked columns)
+  async function exportLedger(format) {
+    setExporting(format);
+    try {
+      const q = { format, columns: visCols.join(',') };
+      if (filters.brand_ids.length)   q.brand_ids = filters.brand_ids.join(',');
+      if (filters.partner_ids.length) q.partner_ids = filters.partner_ids.join(',');
+      if (filters.date_from) q.date_from = filters.date_from;
+      if (filters.date_to)   q.date_to = filters.date_to;
+      if (filters.market)    q.market = filters.market;
+      saveBlob(await ledgerApi.exportFile(q));
+    } catch (e) { alert(e.message || 'Could not prepare the export.'); }
+    finally { setExporting(''); }
+  }
 
   async function handleVoid(id) {
     await salesApi.void(id);
@@ -187,6 +291,24 @@ export default function Sales() {
     <Page title="SALES LEDGER" subtitle={mailingOnly ? `${shown.length} awaiting mailing` : `${shown.length} transactions`}
       action={
         <div style={{display:'flex',gap:8}}>
+          <Btn variant="ghost" onClick={() => exportLedger('xlsx')} disabled={!!exporting || mailingOnly}><Download size={14}/> {exporting==='xlsx' ? 'Preparing…' : 'Export Excel'}</Btn>
+          <Btn variant="ghost" onClick={() => exportLedger('pdf')} disabled={!!exporting || mailingOnly}><Download size={14}/> {exporting==='pdf' ? 'Preparing…' : 'Export PDF'}</Btn>
+          <div ref={colsRef} style={{position:'relative'}}>
+            <Btn variant="ghost" onClick={() => setColsOpen(o => !o)}><Columns3 size={14}/> Columns</Btn>
+            {colsOpen && (
+              <div style={{position:'absolute',right:0,top:'100%',marginTop:6,zIndex:60,width:270,background:'var(--navy)',border:'1px solid var(--orange)',borderRadius:10,padding:14,boxShadow:'0 8px 24px rgba(0,0,0,.5)'}}>
+                <div style={{fontWeight:700,fontSize:13,color:'var(--cream)'}}>Columns</div>
+                <div style={{fontSize:11,color:'var(--cream-30)',margin:'2px 0 10px'}}>Tick what to show on screen and in the export.</div>
+                {LEDGER_COLS.map(c => (
+                  <label key={c.key} style={{display:'flex',alignItems:'center',gap:9,padding:'4px 0',fontSize:12,color:showCol(c.key)?'var(--cream)':'var(--cream-30)',cursor:'pointer'}}>
+                    <input type="checkbox" checked={showCol(c.key)} style={{accentColor:'#7fc93e'}}
+                      onChange={() => setVisCols(v => v.includes(c.key) ? (v.length > 1 ? v.filter(k => k !== c.key) : v) : LEDGER_COLS.filter(x => v.includes(x.key) || x.key === c.key).map(x => x.key))}/>
+                    {c.label}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
           <Btn variant="ghost" onClick={openReport}><FileText size={14}/> Best Sellers Report</Btn>
           <Btn onClick={() => nav('/sales/record')}><span style={{fontSize:16}}>+</span> Record Sale</Btn>
         </div>
@@ -194,14 +316,10 @@ export default function Sales() {
 
       {/* Filters */}
       <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'flex-end'}}>
-        <Select label="Brand" value={filters.brand_id} onChange={e=>setF('brand_id',e.target.value)} style={{width:155}}>
-          <option value="">All brands</option>
-          {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </Select>
-        <Select label="Partner" value={filters.partner_id} onChange={e=>setF('partner_id',e.target.value)} style={{width:200}}>
-          <option value="">All partners</option>
-          {partners.map(p => <option key={p.id} value={p.id}>{p.company_name}</option>)}
-        </Select>
+        <MultiPick label="Brand (pick any)" placeholder="All brands" width={260}
+          options={brands.map(b => ({ id:b.id, name:b.name }))} value={filters.brand_ids} onChange={v=>setF('brand_ids',v)}/>
+        <MultiPick label="Partner (pick any)" placeholder="All partners" width={320}
+          options={partners.map(p => ({ id:p.id, name:p.company_name }))} value={filters.partner_ids} onChange={v=>setF('partner_ids',v)}/>
         <Select label="Market" value={filters.market} onChange={e=>setF('market',e.target.value)} style={{width:100}}>
           <option value="">All</option>
           {['SG','MY'].map(m => <option key={m} value={m}>{m}</option>)}
@@ -216,7 +334,7 @@ export default function Sales() {
         {!isCurrentMonthOnly && !mailingOnly && (
           <Btn variant="ghost" size="sm" onClick={()=>setFilters(f=>({...f,date_from:defaultRange.from,date_to:defaultRange.to}))}>This month</Btn>
         )}
-        {(hasFilter || mailingOnly) && <Btn variant="ghost" size="sm" onClick={()=>{setMailingOnly(false);setFilters({brand_id:'',partner_id:'',date_from:'',date_to:'',market:''});}}>Clear all filters (all time)</Btn>}
+        {(hasFilter || mailingOnly) && <Btn variant="ghost" size="sm" onClick={()=>{setMailingOnly(false);setFilters({brand_ids:[],partner_ids:[],date_from:'',date_to:'',market:''});}}>Clear all filters (all time)</Btn>}
       </div>
       {mailingOnly && (
         <div style={{ fontSize: 11, color: '#f87171' }}>
@@ -445,12 +563,15 @@ export default function Sales() {
             ? <div style={{padding:40,textAlign:'center',color:'var(--cream-30)',fontSize:12}}>{mailingOnly ? 'Nothing is waiting to be mailed.' : 'No sales match filters'}</div>
             : (
               <div style={{overflowX:'auto'}}>
-                <table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:1080}}>
+                <table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:Math.max(640, 90 * visCols.length)}}>
                   <thead>
                     <tr>
-                      {['Date','Brand','Product','Channel','Partner','Mkt','Qty','Unit Price','Discount/Fee','Shipping','Revenue','Profit',''].map(h=>(
-                        <th key={h} style={{padding:'9px 10px',textAlign:['Qty','Unit Price','Discount/Fee','Shipping','Revenue','Profit'].includes(h)?'right':'left',fontSize:9.5,fontWeight:700,letterSpacing:.7,textTransform:'uppercase',color:'var(--cream-30)',borderBottom:'1px solid var(--border)',whiteSpace:'nowrap'}}>{h}</th>
-                      ))}
+                      {LEDGER_COLS.filter(c => showCol(c.key)).map(c => {
+                        const right = ['qty','unit','discount','shipping','revenue','profit','cost'].includes(c.key);
+                        const head = { market:'Mkt', unit:'Unit Price', discount:'Discount/Fee', invoice:'Invoice # / Paid', paymethod:'Pay method', cost:'Unit cost' }[c.key] || c.label;
+                        return <th key={c.key} style={{padding:'9px 10px',textAlign:right?'right':'left',fontSize:9.5,fontWeight:700,letterSpacing:.7,textTransform:'uppercase',color:'var(--cream-30)',borderBottom:'1px solid var(--border)',whiteSpace:'nowrap'}}>{head}</th>;
+                      })}
+                      <th style={{padding:'9px 10px',borderBottom:'1px solid var(--border)'}}></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -459,14 +580,15 @@ export default function Sales() {
                       const rowStyle = isVoided
                         ? {borderBottom:'1px solid rgba(245,242,235,.04)',opacity:0.4}
                         : {borderBottom:'1px solid rgba(245,242,235,.04)'};
-                      return (
-                        <tr key={s.id} style={rowStyle}>
-                          <td style={{padding:'8px 10px',color:'var(--cream-60)',whiteSpace:'nowrap',textDecoration:isVoided?'line-through':'none'}}>
+                      const cells = {
+                        date: (
+                          <td key="date" style={{padding:'8px 10px',color:'var(--cream-60)',whiteSpace:'nowrap',textDecoration:isVoided?'line-through':'none'}}>
                             {fmt.date(s.date)}
                             {isVoided && <span style={{marginLeft:6,fontSize:9,fontWeight:700,color:'#f87171',background:'rgba(248,113,113,.15)',padding:'1px 5px',borderRadius:3}}>VOID</span>}
-                          </td>
-                          <td style={{padding:'8px 10px'}}><Badge color={s.brand_color}>{s.brand_name}</Badge></td>
-                          <td style={{padding:'8px 10px',color:'var(--cream)',maxWidth:140,display:'flex',alignItems:'center',gap:6}}>
+                          </td>),
+                        brand: <td key="brand" style={{padding:'8px 10px'}}><Badge color={s.brand_color}>{s.brand_name}</Badge></td>,
+                        product: (
+                          <td key="product" style={{padding:'8px 10px',color:'var(--cream)',maxWidth:140,display:'flex',alignItems:'center',gap:6}}>
                             <span style={{
                               maxWidth:130,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',
                               color: s.mailing_required ? '#f87171' : 'inherit',
@@ -481,13 +603,14 @@ export default function Sales() {
                                 <Mail size={12} />
                               </button>
                             )}
-                          </td>
-                          <td style={{padding:'8px 10px',color:'var(--cream-60)',whiteSpace:'nowrap'}}>{s.channel}</td>
-                          <td style={{padding:'8px 10px',color:'var(--cream-60)',maxWidth:120,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.partner_name||'—'}</td>
-                          <td style={{padding:'8px 10px'}}><MarketBadge market={s.market}/></td>
-                          <td style={{padding:'8px 10px',textAlign:'right',color:'var(--cream)'}}>{s.qty}</td>
-                          <td style={{padding:'8px 10px',textAlign:'right',color:'var(--cream-60)'}}>{fmt.money(s.unit_price, s.currency)}</td>
-                          <td style={{padding:'8px 10px',textAlign:'right'}}>
+                          </td>),
+                        channel: <td key="channel" style={{padding:'8px 10px',color:'var(--cream-60)',whiteSpace:'nowrap'}}>{s.channel}</td>,
+                        partner: <td key="partner" style={{padding:'8px 10px',color:'var(--cream-60)',maxWidth:120,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.partner_name||'—'}</td>,
+                        market: <td key="market" style={{padding:'8px 10px'}}><MarketBadge market={s.market}/></td>,
+                        qty: <td key="qty" style={{padding:'8px 10px',textAlign:'right',color:'var(--cream)'}}>{s.qty}</td>,
+                        unit: <td key="unit" style={{padding:'8px 10px',textAlign:'right',color:'var(--cream-60)'}}>{fmt.money(s.unit_price, s.currency)}</td>,
+                        discount: (
+                          <td key="discount" style={{padding:'8px 10px',textAlign:'right'}}>
                             {(() => {
                               const d = discountCell(s);
                               if (!d) return <span style={{color:'var(--cream-30)'}}>—</span>;
@@ -498,8 +621,9 @@ export default function Sales() {
                                 </span>
                               );
                             })()}
-                          </td>
-                          <td style={{padding:'8px 10px',textAlign:'right'}}>
+                          </td>),
+                        shipping: (
+                          <td key="shipping" style={{padding:'8px 10px',textAlign:'right'}}>
                             {(() => {
                               const sh = shippingCell(s);
                               if (!sh) return <span style={{color:'var(--cream-30)'}}>—</span>;
@@ -511,9 +635,10 @@ export default function Sales() {
                                 </div>
                               );
                             })()}
-                          </td>
-                          <td style={{padding:'8px 10px',textAlign:'right',fontWeight:600,color:'var(--cream)'}}>{fmt.money(s.revenue, s.currency)}</td>
-                          <td style={{padding:'8px 10px',textAlign:'right',fontWeight:700,color:s.profit>=0?'#7fc93e':'#f87171'}}>
+                          </td>),
+                        revenue: <td key="revenue" style={{padding:'8px 10px',textAlign:'right',fontWeight:600,color:'var(--cream)'}}>{fmt.money(s.revenue, s.currency)}</td>,
+                        profit: (
+                          <td key="profit" style={{padding:'8px 10px',textAlign:'right',fontWeight:700,color:s.profit>=0?'#7fc93e':'#f87171'}}>
                             <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end'}}>
                               <span>{fmt.money(s.profit, s.currency)}</span>
                               {parseFloat(s.stripe_fee_amt || 0) > 0 && (
@@ -522,7 +647,23 @@ export default function Sales() {
                                 </span>
                               )}
                             </div>
-                          </td>
+                          </td>),
+                        invoice: (
+                          <td key="invoice" style={{padding:'8px 10px',whiteSpace:'nowrap'}}>
+                            {s.invoice_number
+                              ? <div style={{display:'flex',flexDirection:'column'}}>
+                                  <span style={{fontFamily:'monospace',fontSize:11,color:'var(--cream)'}}>{s.invoice_number}</span>
+                                  <span style={{fontSize:10.5,fontWeight:600,color:s.invoice_status==='Paid'?'#7fc93e':'#f87171'}}>{s.invoice_status==='Paid'?'Paid':(s.invoice_status||'Unpaid')}</span>
+                                </div>
+                              : <span style={{color:'var(--cream-30)'}}>—</span>}
+                          </td>),
+                        event: <td key="event" style={{padding:'8px 10px',color:'var(--cream-60)',whiteSpace:'nowrap'}}>{s.event_name||'—'}</td>,
+                        paymethod: <td key="paymethod" style={{padding:'8px 10px',color:'var(--cream-60)',whiteSpace:'nowrap'}}>{s.pay_method||'—'}</td>,
+                        cost: <td key="cost" style={{padding:'8px 10px',textAlign:'right',color:'var(--cream-60)'}}>{(parseFloat(s.unit_cost)||0).toFixed(2)}</td>,
+                      };
+                      return (
+                        <tr key={s.id} style={rowStyle}>
+                          {LEDGER_COLS.filter(c => showCol(c.key)).map(c => cells[c.key])}
                           <td style={{padding:'8px 6px',textAlign:'right',whiteSpace:'nowrap'}}>
                             {!isVoided && (
                               <>
