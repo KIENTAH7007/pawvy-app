@@ -305,7 +305,7 @@ module.exports = function(db) {
             foot: ['Total', '', '', String(d.rows.reduce((t, s) => t + s.qty, 0)), '', money(d.fees), money(d.shipping), '', money(d.net)] });
         }
         const buf = await buildPdf({
-          summaryScale: 1.25,
+          summaryScale: 1.2,
           title: d.kind || 'SALES REPORT', dateLabel: dText(today), subtitle: d.event,
           meta: [entity, `${period}`],
           footer: `${entity} - ${d.event}`, blocks,

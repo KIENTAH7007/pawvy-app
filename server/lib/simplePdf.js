@@ -69,14 +69,15 @@ function buildPdf({ summaryScale = 1, title, dateLabel = '', from = [], subtitle
       if (b.type === 'pagebreak') { doc.addPage(); doc.y = 40; S = 1; continue; }
       if (b.type === 'space') { doc.y += b.h || 10; continue; }
       if (b.type === 'heading') {
+        if (S > 1 && doc.y > 120) doc.y += 7 * S;   // breathing room above each summary section
         ensure(40 * S);
         doc.font('Helvetica-Bold').fontSize(9 * S).fillColor(MUTED).text(clean(b.text).toUpperCase(), left, doc.y, { width, characterSpacing: 0.6 });
-        doc.y += 4 * S;
+        doc.y += 4 * S + (S > 1 ? 4 : 0);
         continue;
       }
       if (b.type === 'note') {
         ensure(16 * S);
-        doc.font('Helvetica').fontSize(8.5 * S).fillColor(MUTED).text(clean(b.text), left, doc.y, { width });
+        doc.font('Helvetica').fontSize(S > 1 ? 9 : 8.5).fillColor(MUTED).text(clean(b.text), left, doc.y, { width });
         doc.y += 6;
         continue;
       }
@@ -89,7 +90,7 @@ function buildPdf({ summaryScale = 1, title, dateLabel = '', from = [], subtitle
           const h = doc.y - y;
           doc.text(clean(value), left + width * 0.68, y + 3, { width: width * 0.32, align: 'right' });
           doc.moveTo(left, y + Math.max(h, 14 * S) + 3).lineTo(left + width, y + Math.max(h, 14 * S) + 3).lineWidth(0.5).strokeColor(LINE).stroke();
-          doc.y = y + Math.max(h, 14 * S) + 6;
+          doc.y = y + Math.max(h, 14 * S) + 6 + (S > 1 ? 3 : 0);
         }
         doc.y += 6;
         continue;
