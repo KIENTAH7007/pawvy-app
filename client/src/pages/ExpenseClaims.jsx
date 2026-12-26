@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Plus, Trash2, Pencil, Paperclip, Download, ArrowLeft, AlertCircle, Search } from 'lucide-react';
-import { claimsApi, openAttachment, fileToDataUrl, saveBlob } from '../api';
+import { claimsApi, openAttachment, saveBlob } from '../api';
+import { prepareReceipt, CLAIM_CATS } from '../utils/receipt';
 import { Page, Card, Btn, Modal, Input, Select, Badge } from '../components/ui';
 import { localDateStr } from '../utils/dates';
 
 // Expense claims (Dec 2026): what KT spends personally for the company is claimed back in one claim per
 // quarter or half-year. Record only, no approval step. SG and MY lines can sit in the same claim.
-const CATS = ['Marketing', 'Storage', 'Delivery', 'Event', 'Platform Fee', 'Packaging', 'Travel', 'Meals', 'Office & supplies', 'Software', 'Other'];
+const CATS = CLAIM_CATS;
 const STATUS_C = { Draft: '#fbbf24', Submitted: '#4aa3ff', Reimbursed: '#7fc93e' };
 const fm = (v) => (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -30,57 +31,86 @@ export default function ExpenseClaims() {
   return id ? <ClaimDetail id={id} /> : <ClaimList />;
 }
 
-/* ── List ─────────────────────────────────────────────────────────── */
+/* ── List: unclaimed expenses + claims not yet reimbursed ─────────── */
 function ClaimList() {
   const nav = useNavigate();
-  const [rows, setRows] = useState([]);
+  const [items, setItems] = useState([]);
+  const [claims, setClaims] = useState([]);
   const [error, setError] = useState('');
-  const [year, setYear] = useState('all');
-  const [status, setStatus] = useState('all');
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState(quarterDefaults());
-  const [saving, setSaving] = useState(false);
+  const [ticked, setTicked] = useState([]);
+  const [showDone, setShowDone] = useState(false);
+  const [editor, setEditor] = useState(null);      // null | {} new | item
+  const [genOpen, setGenOpen] = useState(false);
 
-  useEffect(() => { claimsApi.list().then(setRows).catch(e => setError(e.message)); }, []);
-  const years = [...new Set(rows.map(r => String(r.period_to || r.created_at).slice(0, 4)))].sort().reverse();
-  const shown = rows.filter(r => (year === 'all' || String(r.period_to || r.created_at).slice(0, 4) === year)
-    && (status === 'all' || r.status === status)
-    && (!q.trim() || `${r.title} ${r.claim_number}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const load = useCallback(() => Promise.all([claimsApi.items(), claimsApi.list()])
+    .then(([i, c]) => { setItems(i.items); setClaims(c); setTicked(t => t.filter(id => i.items.some(x => x.id === id))); setError(''); })
+    .catch(e => setError(e.message)), []);
+  useEffect(() => { load(); }, [load]);
 
-  async function create() {
-    setSaving(true); setError('');
-    try { const c = await claimsApi.create(form); nav(`/expense-claims/${c.id}`); }
-    catch (e) { setError(e.message); setSaving(false); }
-  }
+  const sel = items.filter(i => ticked.includes(i.id));
+  const selTotal = Math.round(sel.reduce((t, i) => t + i.amount_sgd, 0) * 100) / 100;
+  const allTotal = Math.round(items.reduce((t, i) => t + i.amount_sgd, 0) * 100) / 100;
+  const toggle = (id) => setTicked(t => (t.includes(id) ? t.filter(x => x !== id) : [...t, id]));
+  const open = claims.filter(c => c.status !== 'Reimbursed');
+  const done = claims.filter(c => c.status === 'Reimbursed');
+  const shownClaims = showDone ? claims : open;
+
+  async function remove(i) { if (window.confirm(`Delete "${i.description}"? This cannot be undone.`)) { try { await claimsApi.removeItem(i.id); load(); } catch (e) { setError(e.message); } } }
 
   return (
-    <Page title="EXPENSE CLAIMS" subtitle="What you spend personally for the company, claimed back with receipts"
-      action={<Btn onClick={() => { setForm(quarterDefaults()); setError(''); setOpen(true); }}><Plus size={14} /> New claim</Btn>}>
-      {error && !open && <div style={{ color: '#f87171', fontSize: 12, display: 'flex', gap: 6 }}><AlertCircle size={14} /> {error}</div>}
-      <Card>
-        <div style={{ padding: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <Select label="Year" value={year} onChange={e => setYear(e.target.value)} style={{ width: 120 }}>
-            <option value="all">All years</option>{years.map(y => <option key={y} value={y}>{y}</option>)}
-          </Select>
-          <Select label="Status" value={status} onChange={e => setStatus(e.target.value)} style={{ width: 150 }}>
-            <option value="all">All</option><option>Draft</option><option>Submitted</option><option>Reimbursed</option>
-          </Select>
-          <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
-            <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--cream-30)' }} />
-            <input aria-label="Search claims" value={q} onChange={e => setQ(e.target.value)} placeholder="Search title or number"
-              style={{ width: '100%', boxSizing: 'border-box', padding: '9px 10px 9px 30px', background: 'var(--navy-light)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--cream)', fontSize: 13 }} />
+    <Page title="EXPENSE CLAIMS" subtitle="Add expenses as you spend, tick the ones to claim, generate the claim"
+      action={<Btn onClick={() => setEditor({})}><Plus size={14} /> Add expense</Btn>}>
+      {error && <div style={{ color: '#f87171', fontSize: 12, display: 'flex', gap: 6 }}><AlertCircle size={14} /> {error}</div>}
+
+      <Card title="NOT CLAIMED YET" action={items.length > 0 && (
+        <Btn size="sm" disabled={!sel.length} onClick={() => setGenOpen(true)}>Generate claim{sel.length ? ` (${sel.length}, SGD ${fm(selTotal)})` : ''}</Btn>)}>
+        {items.length === 0 ? (
+          <div style={{ padding: 28, textAlign: 'center', fontSize: 13, color: 'var(--cream-60)', lineHeight: 1.6 }}>
+            Nothing waiting to be claimed. Add an expense here, or on your phone at <b>/add-expense</b>, with a photo of the receipt.
           </div>
-        </div>
-        {shown.length === 0 ? (
-          <div style={{ padding: 30, textAlign: 'center', fontSize: 13, color: 'var(--cream-60)', lineHeight: 1.6 }}>
-            {rows.length === 0 ? 'No claims yet. Start one for the quarter, then add each receipt as a line.' : 'No claims match. Try another year or clear the search.'}
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }} data-testid="item-list">
+              <thead><tr>
+                <th style={{ padding: '9px 12px', width: 30 }}><input type="checkbox" aria-label="Select all" checked={ticked.length === items.length} onChange={e => setTicked(e.target.checked ? items.map(i => i.id) : [])} style={{ accentColor: '#7fc93e' }} /></th>
+                {['Date', 'Category', 'What it was for', 'Amount', 'SGD', 'Receipts', ''].map((h, k) => <th key={k} style={{ padding: '9px 12px', textAlign: k === 3 || k === 4 ? 'right' : 'left', fontSize: 10, letterSpacing: .8, textTransform: 'uppercase', color: 'var(--cream-30)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{h}</th>)}
+              </tr></thead>
+              <tbody>
+                {items.map(i => (
+                  <tr key={i.id} style={{ borderBottom: '1px solid var(--cream-05)', background: ticked.includes(i.id) ? 'rgba(127,201,62,.07)' : 'transparent' }}>
+                    <td style={{ padding: '10px 12px' }}><input type="checkbox" aria-label={`Select ${i.description}`} checked={ticked.includes(i.id)} onChange={() => toggle(i.id)} style={{ accentColor: '#7fc93e' }} /></td>
+                    <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>{dText(i.date)}</td>
+                    <td style={{ padding: '10px 12px' }}>{i.category}</td>
+                    <td style={{ padding: '10px 12px' }}>{i.description}{i.supplier && <span style={{ color: 'var(--cream-30)' }}> · {i.supplier}</span>}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>{cur(i.market)} {fm(i.amount)}{i.market === 'MY' && <div style={{ fontSize: 10, color: 'var(--cream-30)' }}>@ {Number(i.fx_rate).toFixed(4)}</div>}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700 }}>{fm(i.amount_sgd)}</td>
+                    <td style={{ padding: '10px 12px' }}>{i.receipts.length ? i.receipts.map(r => <div key={r.id}><button onClick={() => openAttachment(r.attachment_id)} style={linkBtn}><Paperclip size={11} /> {r.filename}</button></div>) : <span style={{ color: '#fbbf24', fontSize: 12 }}>No receipt</span>}</td>
+                    <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', textAlign: 'right' }}>
+                      <button onClick={() => setEditor(i)} title="Edit" style={{ ...linkBtn, color: 'var(--cream-60)', marginRight: 10 }}><Pencil size={14} /></button>
+                      <button onClick={() => remove(i)} title="Delete" style={{ ...linkBtn, color: 'rgba(248,113,113,.7)' }}><Trash2 size={14} /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ padding: '10px 14px', fontSize: 12, color: 'var(--cream-60)' }}>{items.length} expense{items.length === 1 ? '' : 's'} not claimed, SGD {fm(allTotal)} in total. Tick the ones you want in this claim.</div>
+          </div>
+        )}
+      </Card>
+
+      <Card title="CLAIMS" action={done.length > 0 && (
+        <label style={{ fontSize: 12, color: 'var(--cream-60)', display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+          <input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} style={{ accentColor: '#7fc93e' }} /> Show reimbursed ({done.length})
+        </label>)}>
+        {shownClaims.length === 0 ? (
+          <div style={{ padding: 24, textAlign: 'center', fontSize: 13, color: 'var(--cream-60)' }}>
+            {claims.length === 0 ? 'No claims yet.' : 'Nothing waiting to be reimbursed.'}
           </div>
         ) : (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }} data-testid="claim-list">
-            <thead><tr>{['Number', 'Title', 'Period', 'Lines', 'Total (SGD)', 'Status'].map((h, i) => <th key={h} style={{ padding: '9px 14px', textAlign: i >= 3 && i < 5 ? 'right' : 'left', fontSize: 10, letterSpacing: .8, textTransform: 'uppercase', color: 'var(--cream-30)', borderBottom: '1px solid var(--border)' }}>{h}</th>)}</tr></thead>
+            <thead><tr>{['Number', 'Title', 'Period', 'Items', 'Total (SGD)', 'Status'].map((h, k) => <th key={h} style={{ padding: '9px 14px', textAlign: k === 3 || k === 4 ? 'right' : 'left', fontSize: 10, letterSpacing: .8, textTransform: 'uppercase', color: 'var(--cream-30)', borderBottom: '1px solid var(--border)' }}>{h}</th>)}</tr></thead>
             <tbody>
-              {shown.map(r => (
+              {shownClaims.map(r => (
                 <tr key={r.id} onClick={() => nav(`/expense-claims/${r.id}`)} style={{ cursor: 'pointer', borderBottom: '1px solid var(--cream-05)' }}
                   onMouseEnter={e => e.currentTarget.style.background = 'var(--cream-05)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                   <td style={{ padding: '11px 14px', fontFamily: 'monospace', fontSize: 12 }}>{r.claim_number}</td>
@@ -88,31 +118,51 @@ function ClaimList() {
                   <td style={{ padding: '11px 14px', color: 'var(--cream-60)', fontSize: 12 }}>{r.period_from || r.period_to ? `${dText(r.period_from)} to ${dText(r.period_to)}` : ''}</td>
                   <td style={{ padding: '11px 14px', textAlign: 'right' }}>{r.line_count}</td>
                   <td style={{ padding: '11px 14px', textAlign: 'right', fontWeight: 700 }}>{fm(r.total_sgd)}</td>
-                  <td style={{ padding: '11px 14px' }}><Badge color={STATUS_C[r.status]}>{r.status}</Badge></td>
+                  <td style={{ padding: '11px 14px' }}><Badge color={STATUS_C[r.status]}>{r.status === 'Submitted' ? 'Waiting for reimbursement' : r.status}</Badge></td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </Card>
-      <div style={{ ...hint, maxWidth: 640 }}>Event costs you paid personally are already taken off the event transfer (see Event Report), so do not claim them again here.</div>
+      <div style={{ ...hint, maxWidth: 640 }}>Event costs you paid personally are already taken off the event transfer (see Event Report), so do not add them here.</div>
 
-      <Modal open={open} title="NEW EXPENSE CLAIM" onClose={() => setOpen(false)} width={480}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Input label="Title *" value={form.title} maxLength={120} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} />
-          <div style={{ display: 'flex', gap: 10 }}>
-            <Input label="Period from" type="date" value={form.period_from} onChange={e => setForm(f => ({ ...f, period_from: e.target.value }))} />
-            <Input label="Period to" type="date" value={form.period_to} onChange={e => setForm(f => ({ ...f, period_to: e.target.value }))} />
-          </div>
-          <div style={hint}>One claim can cover a quarter or half a year, and can mix Singapore and Malaysia receipts.</div>
-          {error && <div style={{ color: '#f87171', fontSize: 12 }}>{error}</div>}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Btn variant="ghost" onClick={() => setOpen(false)}>Cancel</Btn>
-            <Btn onClick={create} disabled={saving}>{saving ? 'Creating…' : 'Create claim'}</Btn>
-          </div>
-        </div>
-      </Modal>
+      {editor && <LineModal item={editor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); load(); }} />}
+      {genOpen && <GenerateModal items={sel} total={selTotal} onClose={() => setGenOpen(false)} onDone={(c) => nav(`/expense-claims/${c.id}`)} />}
     </Page>
+  );
+}
+
+function GenerateModal({ items, total, onClose, onDone }) {
+  const dates = items.map(i => i.date).sort();
+  const [title, setTitle] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const missing = items.filter(i => !i.receipts.length).length;
+  async function go() {
+    setBusy(true); setErr('');
+    const body = { line_ids: items.map(i => i.id), title: title.trim() || undefined };
+    try {
+      let c;
+      try { c = await claimsApi.generate(body); }
+      catch (e) {
+        if (/no receipt/i.test(e.message) && window.confirm(`${e.message}\n\nGenerate the claim anyway?`)) c = await claimsApi.generate({ ...body, allow_missing_receipts: true });
+        else throw e;
+      }
+      onDone(c);
+    } catch (e) { setErr(e.message); setBusy(false); }
+  }
+  return (
+    <Modal open title="GENERATE CLAIM" onClose={onClose} width={480}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ fontSize: 13, color: 'var(--cream)' }}>{items.length} expense{items.length === 1 ? '' : 's'}, <b>SGD {fm(total)}</b>, dated {dText(dates[0])}{dates[0] !== dates[dates.length - 1] ? ` to ${dText(dates[dates.length - 1])}` : ''}.</div>
+        {missing > 0 && <div style={{ fontSize: 12, color: '#fbbf24' }}>{missing} of them {missing === 1 ? 'has' : 'have'} no receipt yet.</div>}
+        <Input label="Title (optional)" value={title} maxLength={120} placeholder="Leave empty to name it by the dates" onChange={e => setTitle(e.target.value)} />
+        <div style={hint}>The claim is created at once, ready for download. Its expenses are locked into it. You can cancel the claim later (until it is reimbursed) to get them back.</div>
+        {err && <div style={{ color: '#f87171', fontSize: 12 }}>{err}</div>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={go} disabled={busy}>{busy ? 'Generating…' : 'Generate claim'}</Btn></div>
+      </div>
+    </Modal>
   );
 }
 
@@ -122,7 +172,6 @@ function ClaimDetail({ id }) {
   const [c, setC] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
-  const [lineModal, setLineModal] = useState(null);     // null | {} (new) | line (edit)
   const [payModal, setPayModal] = useState(false);
   const [headModal, setHeadModal] = useState(false);
 
@@ -130,7 +179,7 @@ function ClaimDetail({ id }) {
   useEffect(() => { load(); }, [load]);
 
   if (!c) return <Page title="EXPENSE CLAIM">{error ? <div style={{ color: '#f87171' }}>{error}</div> : <div style={{ color: 'var(--cream-60)' }}>Loading…</div>}</Page>;
-  const locked = c.status !== 'Draft';
+  const locked = true;   // lines are edited in the unclaimed list; a claim's lines are fixed (cancel the claim to change them)
 
   async function act(name, fn) {
     setBusy(name); setError('');
@@ -146,12 +195,10 @@ function ClaimDetail({ id }) {
     } finally { setBusy(''); }
   }
   async function download(fmt) { setBusy(fmt); try { saveBlob(await claimsApi.pack(c.id, fmt)); } catch (e) { setError(e.message); } finally { setBusy(''); } }
-  async function removeLine(l) { if (window.confirm(`Delete line ${l.no} (${l.description})?`)) act('del', () => claimsApi.removeLine(c.id, l.id)); }
-  async function deleteClaim() { if (window.confirm('Delete this whole draft claim and its lines? This cannot be undone.')) { try { await claimsApi.remove(c.id); nav('/expense-claims'); } catch (e) { setError(e.message); } } }
+  async function cancelClaim() { if (window.confirm('Cancel this claim? Its expenses go back to the unclaimed list.')) { try { await claimsApi.cancel(c.id); nav('/expense-claims'); } catch (e) { setError(e.message); } } }
 
   const th = (t, a) => <th style={{ padding: '9px 12px', textAlign: a || 'left', fontSize: 10, letterSpacing: .8, textTransform: 'uppercase', color: 'var(--cream-30)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{t}</th>;
   const td = (v, a, st) => <td style={{ padding: '10px 12px', textAlign: a || 'left', verticalAlign: 'top', ...st }}>{v}</td>;
-  const noRec = c.lines.filter(l => !l.receipts.length).length;
 
   return (
     <Page title={c.claim_number} subtitle={c.title}
@@ -168,23 +215,22 @@ function ClaimDetail({ id }) {
             {c.status === 'Reimbursed' && <div><div style={label}>Reimbursed</div><div style={{ marginTop: 6, fontSize: 13 }}>SGD {fm(c.reimbursed_amount)} on {dtText(c.reimbursed_at)}{c.reimbursed_reference ? `, ref ${c.reimbursed_reference}` : ''}</div></div>}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {c.status === 'Draft' && <Btn variant="ghost" onClick={() => setHeadModal(true)}><Pencil size={13} /> Edit details</Btn>}
+            {c.status !== 'Reimbursed' && <Btn variant="ghost" onClick={() => setHeadModal(true)}><Pencil size={13} /> Edit title</Btn>}
             {c.status === 'Draft' && <Btn onClick={submit} disabled={busy === 'submit' || !c.lines.length}>Submit claim</Btn>}
             {c.status === 'Submitted' && <Btn onClick={() => setPayModal(true)}>Mark reimbursed</Btn>}
-            {c.status === 'Submitted' && <Btn variant="ghost" onClick={() => act('reopen', () => claimsApi.reopen(c.id))}>Reopen to edit</Btn>}
             {c.status === 'Reimbursed' && <Btn variant="ghost" onClick={() => window.confirm('Undo the reimbursement record? The claim goes back to Submitted.') && act('un', () => claimsApi.unreimburse(c.id))}>Undo reimbursed</Btn>}
           </div>
         </div>
-        {locked && <div style={{ padding: '0 16px 14px', ...hint }}>{c.status === 'Submitted' ? 'Submitted claims are locked so what you sent cannot change by accident. Reopen it to edit.' : 'Reimbursed claims are locked.'}</div>}
+        <div style={{ padding: '0 16px 14px', ...hint }}>{c.status === 'Reimbursed' ? 'Reimbursed claims are locked and hidden from the main list (tick "Show reimbursed" there).' : 'The lines of a claim are fixed so what you sent cannot change by accident. To change a line, cancel the claim (its expenses go back to the unclaimed list) and generate it again.'}</div>
       </Card>
 
-      <Card title="CLAIM LINES" action={!locked && <Btn size="sm" onClick={() => setLineModal({})}><Plus size={13} /> Add line</Btn>}>
+      <Card title="CLAIM LINES">
         {c.lines.length === 0 ? (
           <div style={{ padding: 28, textAlign: 'center', fontSize: 13, color: 'var(--cream-60)' }}>No lines yet. Add one line per receipt: date, what it was for, amount and a photo or PDF of the receipt.</div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }} data-testid="claim-lines">
-              <thead><tr>{th('#')}{th('Date')}{th('Category')}{th('What it was for')}{th('Amount', 'right')}{th('SGD', 'right')}{th('Receipts')}{!locked && th('')}</tr></thead>
+              <thead><tr>{th('#')}{th('Date')}{th('Category')}{th('What it was for')}{th('Amount', 'right')}{th('SGD', 'right')}{th('Receipts')}</tr></thead>
               <tbody>
                 {c.lines.map(l => (
                   <tr key={l.id} style={{ borderBottom: '1px solid var(--cream-05)' }}>
@@ -193,17 +239,12 @@ function ClaimDetail({ id }) {
                     {td(<span>{cur(l.market)} {fm(l.amount)}{l.market === 'MY' && <div style={{ fontSize: 10, color: 'var(--cream-30)' }}>@ {Number(l.fx_rate).toFixed(4)}</div>}</span>, 'right')}
                     {td(<b>{fm(l.amount_sgd)}</b>, 'right')}
                     {td(l.receipts.length ? l.receipts.map(r => <div key={r.id}><button onClick={() => openAttachment(r.attachment_id)} style={linkBtn}><Paperclip size={11} /> {r.filename}</button></div>) : <span style={{ color: '#fbbf24', fontSize: 12 }}>No receipt</span>)}
-                    {!locked && td(<span style={{ whiteSpace: 'nowrap' }}>
-                      <button onClick={() => setLineModal(l)} title="Edit" style={{ ...linkBtn, color: 'var(--cream-60)', marginRight: 10 }}><Pencil size={14} /></button>
-                      <button onClick={() => removeLine(l)} title="Delete" style={{ ...linkBtn, color: 'rgba(248,113,113,.7)' }}><Trash2 size={14} /></button>
-                    </span>, 'right')}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-        {noRec > 0 && c.status === 'Draft' && <div style={{ padding: '10px 16px 14px', fontSize: 12, color: '#fbbf24' }}>{noRec} line{noRec === 1 ? ' has' : 's have'} no receipt yet.</div>}
       </Card>
 
       {c.lines.length > 0 && (
@@ -217,9 +258,8 @@ function ClaimDetail({ id }) {
         </Card>
       )}
 
-      {c.status === 'Draft' && <div><button onClick={deleteClaim} style={{ ...linkBtn, color: 'rgba(248,113,113,.8)' }}>Delete this draft claim</button></div>}
+      {c.status !== 'Reimbursed' && <div><button onClick={cancelClaim} style={{ ...linkBtn, color: 'rgba(248,113,113,.8)' }}>Cancel this claim (put its expenses back in the unclaimed list)</button></div>}
 
-      {lineModal && <LineModal claim={c} line={lineModal} onClose={() => setLineModal(null)} onSaved={() => { setLineModal(null); load(); }} />}
       {payModal && <ReimburseModal claim={c} onClose={() => setPayModal(false)} onSaved={() => { setPayModal(false); load(); }} />}
       {headModal && <HeadModal claim={c} onClose={() => setHeadModal(false)} onSaved={() => { setHeadModal(false); load(); }} />}
     </Page>
@@ -227,18 +267,13 @@ function ClaimDetail({ id }) {
 }
 
 function HeadModal({ claim, onClose, onSaved }) {
-  const [f, setF] = useState({ title: claim.title, claimant: claim.claimant, period_from: claim.period_from || '', period_to: claim.period_to || '', notes: claim.notes || '' });
+  const [f, setF] = useState({ title: claim.title, notes: claim.notes || '' });
   const [err, setErr] = useState('');
   async function save() { try { await claimsApi.update(claim.id, f); onSaved(); } catch (e) { setErr(e.message); } }
   return (
-    <Modal open title="EDIT CLAIM DETAILS" onClose={onClose} width={480}>
+    <Modal open title="EDIT CLAIM TITLE" onClose={onClose} width={480}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Input label="Title" value={f.title} maxLength={120} onChange={e => setF({ ...f, title: e.target.value })} />
-        <Input label="Claimant" value={f.claimant} maxLength={80} onChange={e => setF({ ...f, claimant: e.target.value })} />
-        <div style={{ display: 'flex', gap: 10 }}>
-          <Input label="Period from" type="date" value={f.period_from} onChange={e => setF({ ...f, period_from: e.target.value })} />
-          <Input label="Period to" type="date" value={f.period_to} onChange={e => setF({ ...f, period_to: e.target.value })} />
-        </div>
         <Input label="Note (optional)" value={f.notes} maxLength={500} onChange={e => setF({ ...f, notes: e.target.value })} />
         {err && <div style={{ color: '#f87171', fontSize: 12 }}>{err}</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={save}>Save</Btn></div>
@@ -247,7 +282,8 @@ function HeadModal({ claim, onClose, onSaved }) {
   );
 }
 
-function LineModal({ claim, line, onClose, onSaved }) {
+function LineModal({ item, onClose, onSaved }) {
+  const line = item;
   const editing = !!line.id;
   const [f, setF] = useState({ date: line.date || '', category: line.category || '', description: line.description || '', supplier: line.supplier || '', market: line.market || 'SG', amount: line.amount || '' });
   const [files, setFiles] = useState([]);
@@ -273,15 +309,15 @@ function LineModal({ claim, line, onClose, onSaved }) {
     setSaving(true);
     try {
       const receipts = [];
-      for (const x of files) receipts.push({ filename: x.filename, data_url: await fileToDataUrl(x.file) });
-      for (const rid of removed) await claimsApi.removeReceipt(claim.id, line.id, rid);
+      for (const x of files) receipts.push({ filename: x.filename, data_url: await prepareReceipt(x.file) });
+      for (const rid of removed) await claimsApi.removeItemReceipt(line.id, rid);
       const body = { ...f, receipts };
-      if (editing) await claimsApi.updateLine(claim.id, line.id, body); else await claimsApi.addLine(claim.id, body);
+      if (editing) await claimsApi.updateItem(line.id, body); else await claimsApi.addItem(body);
       onSaved();
     } catch (e) { setErr(e.message); setSaving(false); }
   }
   return (
-    <Modal open title={editing ? `EDIT LINE ${line.no}` : 'ADD LINE'} onClose={onClose} width={540}>
+    <Modal open title={editing ? 'EDIT EXPENSE' : 'ADD EXPENSE'} onClose={onClose} width={540}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', gap: 10 }}>
           <Input label="Date on receipt *" type="date" max={localDateStr()} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />
@@ -321,7 +357,7 @@ function LineModal({ claim, line, onClose, onSaved }) {
         {err && <div style={{ color: '#f87171', fontSize: 12 }}>{err}</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-          <Btn onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save line'}</Btn>
+          <Btn onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save expense'}</Btn>
         </div>
       </div>
     </Modal>

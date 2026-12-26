@@ -33,6 +33,7 @@ import Marketing      from './pages/Marketing';
 import SettingsPage   from './pages/Settings';
 import EventReport    from './pages/EventReport';
 import ExpenseClaims  from './pages/ExpenseClaims';
+import PhoneExpense   from './pages/PhoneExpense';
 
 import { PAWVY_LOGO_WHITE } from './pawvyLogo.js';
 
@@ -287,6 +288,9 @@ export default function App() {
   useEffect(() => { setSidebarOpen(!isMobile); }, [isMobile]);
 
   const toggleSidebar = () => setSidebarOpen(v => !v);
+  const appLoc = useLocation();
+  // Phone entry page: its own plain screen without the sidebar (still behind the PIN login)
+  if (appLoc.pathname === '/add-expense') return <PhoneExpense />;
 
   return (
     <div style={{ display:'flex', height:'100vh', overflow:'hidden' }}>

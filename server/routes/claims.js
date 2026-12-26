@@ -11,7 +11,10 @@ const { saveAttachment, openAttachment, AttachmentError } = require('../lib/atta
 // Expense claims (Dec 2026): money KT spends personally for the company is claimed back in one
 // claim per quarter / half-year. Record only: there is no approval step. A claim may mix SG and MY
 // lines; each RM line is converted to SGD with the exchange rate of that line's own date.
-// Draft -> Submitted -> Reimbursed. Master PIN only (not on the ops whitelist in server/auth.js).
+// Expenses are added one at a time (from the phone page or the Expense Claims screen) and wait, unclaimed,
+// until KT ticks some of them and generates a claim (stored as lines with claim_id = 0 while unclaimed).
+// A generated claim is Submitted straight away; Reimbursed later. (Draft only exists for claims made earlier.)
+// Master PIN only (not on the ops whitelist in server/auth.js).
 
 const COMPANY = 'Pawvy SEA Pte Ltd';
 const n2 = (v) => Math.round(((+v || 0) + Number.EPSILON) * 100) / 100;
@@ -85,6 +88,91 @@ module.exports = function(db) {
     return true;
   };
 
+  // ── unclaimed expenses (claim_id = 0) ───────────────────────────────
+  // These routes must stay above the '/:id' routes.
+  const unclaimed = (lid) => db.queryOne('SELECT * FROM expense_claim_lines WHERE id = ? AND claim_id = 0', [lid]);
+
+  router.get('/items', (req, res) => {
+    const items = linesOf(0);
+    res.json({ items, total_sgd: totalSgd(items) });
+  });
+
+  router.post('/items', async (req, res) => {
+    try {
+      const v = lineValues(req.body);
+      if (v.error) return bad(res, v.error);
+      const x = v.values;
+      const fileIds = await saveFiles(req.body.receipts);
+      const r = db.run(`INSERT INTO expense_claim_lines (claim_id, date, category, description, supplier, market, currency, amount, fx_rate, amount_sgd)
+                        VALUES (0,?,?,?,?,?,?,?,?,?)`, [x.date, x.category, x.description, x.supplier, x.market, x.currency, x.amount, x.fx_rate, x.amount_sgd]);
+      linkReceipts(r.lastID, fileIds);
+      res.status(201).json({ id: r.lastID, ...linesOf(0).find(l => l.id === r.lastID) });
+    } catch (e) {
+      if (e instanceof AttachmentError) return bad(res, e.message);
+      console.error('expense add failed:', e); bad(res, 'Could not save the expense.', 500);
+    }
+  });
+
+  router.put('/items/:lid', async (req, res) => {
+    try {
+      const l = unclaimed(req.params.lid);
+      if (!l) return bad(res, 'That expense is already in a claim (or does not exist). Cancel the claim first to change it.', 404);
+      const v = lineValues({ ...l, ...req.body });
+      if (v.error) return bad(res, v.error);
+      const x = v.values;
+      const fileIds = await saveFiles(req.body.receipts);
+      if (x.market === 'MY' && l.market === 'MY' && l.date === x.date && l.fx_rate) { x.fx_rate = l.fx_rate; x.amount_sgd = n2(x.amount / l.fx_rate); }
+      db.run(`UPDATE expense_claim_lines SET date=?, category=?, description=?, supplier=?, market=?, currency=?, amount=?, fx_rate=?, amount_sgd=? WHERE id=?`,
+        [x.date, x.category, x.description, x.supplier, x.market, x.currency, x.amount, x.fx_rate, x.amount_sgd, l.id]);
+      linkReceipts(l.id, fileIds);
+      res.json(linesOf(0).find(i => i.id === l.id));
+    } catch (e) {
+      if (e instanceof AttachmentError) return bad(res, e.message);
+      console.error('expense update failed:', e); bad(res, 'Could not save the expense.', 500);
+    }
+  });
+
+  router.delete('/items/:lid', (req, res) => {
+    const l = unclaimed(req.params.lid);
+    if (!l) return bad(res, 'That expense is already in a claim (or does not exist).', 404);
+    db.run('DELETE FROM expense_claim_receipts WHERE line_id = ?', [l.id]);
+    db.run('DELETE FROM expense_claim_lines WHERE id = ?', [l.id]);
+    res.json({ ok: true });
+  });
+
+  router.delete('/items/:lid/receipts/:rid', (req, res) => {
+    const l = unclaimed(req.params.lid);
+    if (!l) return bad(res, 'That expense is already in a claim (or does not exist).', 404);
+    db.run('DELETE FROM expense_claim_receipts WHERE id = ? AND line_id = ?', [req.params.rid, l.id]);
+    res.json({ ok: true });
+  });
+
+  // Tick some unclaimed expenses and make a claim from them. The claim is Submitted straight away.
+  router.post('/generate', (req, res) => {
+    const ids = [...new Set((Array.isArray(req.body.line_ids) ? req.body.line_ids : []).map(Number))].filter(Boolean);
+    if (!ids.length) return bad(res, 'Tick at least one expense first.');
+    const lines = ids.map(unclaimed);
+    if (lines.some(l => !l)) return bad(res, 'One of the ticked expenses is no longer unclaimed. Refresh the page and tick again.', 409);
+    const missing = lines.filter(l => receiptCount(l.id) === 0);
+    if (missing.length && req.body.allow_missing_receipts !== true) {
+      return res.status(409).json({ error: `${missing.length} ticked expense${missing.length === 1 ? ' has' : 's have'} no receipt attached.`, missing_ids: missing.map(l => l.id) });
+    }
+    const dates = lines.map(l => l.date).sort();
+    const from = dates[0], to = dates[dates.length - 1];
+    const range = from === to ? dText(from) : `${dText(from)} - ${dText(to)}`;
+    const title = String(req.body.title || '').trim().slice(0, 120) || `Expense claim ${range}`;
+    const now = `${localDateStr()} ${new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 19)}`;
+    db.run('BEGIN');
+    try {
+      const r = db.run(`INSERT INTO expense_claims (claim_number, title, claimant, period_from, period_to, notes, status, submitted_at)
+                        VALUES (?,?,?,?,?,?, 'Submitted', ?)`,
+        [nextNumber(), title, String(req.body.claimant || 'KT Goh').trim().slice(0, 80) || 'KT Goh', from, to, String(req.body.notes || '').trim().slice(0, 500) || null, now]);
+      ids.forEach(id => db.run('UPDATE expense_claim_lines SET claim_id = ? WHERE id = ? AND claim_id = 0', [r.lastID, id]));
+      db.run('COMMIT');
+      res.status(201).json(full(getClaim(r.lastID)));
+    } catch (e) { try { db.run('ROLLBACK'); } catch {} console.error('generate claim failed:', e); bad(res, 'Could not generate the claim.', 500); }
+  });
+
   // ── list / create / read / update / delete ─────────────────────────
   router.get('/', (req, res) => {
     const rows = db.query(`SELECT c.*, COUNT(l.id) AS line_count, COALESCE(SUM(l.amount_sgd),0) AS total_sgd
@@ -113,7 +201,8 @@ module.exports = function(db) {
 
   router.put('/:id', (req, res) => {
     const c = getClaim(req.params.id);
-    if (!editable(c, res)) return;
+    if (!c) return bad(res, 'Claim not found.', 404);
+    if (c.status === 'Reimbursed') return bad(res, 'This claim is already reimbursed and locked. Undo the reimbursement first if something must change.');
     const title = String(req.body.title ?? c.title).trim().slice(0, 120);
     if (!title) return bad(res, 'Please give the claim a title.');
     const from = req.body.period_from === undefined ? c.period_from : (req.body.period_from || null);
@@ -220,6 +309,20 @@ module.exports = function(db) {
     }
     db.run("UPDATE expense_claims SET status='Submitted', submitted_at=? WHERE id=?", [`${localDateStr()} ${new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 19)}`, c.id]);
     res.json(full(getClaim(c.id)));
+  });
+
+  // Cancel a claim that is not reimbursed: its expenses go back to the unclaimed list.
+  router.post('/:id/cancel', (req, res) => {
+    const c = getClaim(req.params.id);
+    if (!c) return bad(res, 'Claim not found.', 404);
+    if (c.status === 'Reimbursed') return bad(res, 'A reimbursed claim cannot be cancelled. Undo the reimbursement first.');
+    db.run('BEGIN');
+    try {
+      db.run('UPDATE expense_claim_lines SET claim_id = 0 WHERE claim_id = ?', [c.id]);
+      db.run('DELETE FROM expense_claims WHERE id = ?', [c.id]);
+      db.run('COMMIT');
+    } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
+    res.json({ ok: true });
   });
 
   router.post('/:id/reopen', (req, res) => {

@@ -315,6 +315,13 @@ export function fileToDataUrl(file) {
 // Expense claims (Dec 2026)
 export const claimsApi = {
   list: () => api.get('/claims'),
+  items: () => api.get('/claims/items'),
+  addItem: (d) => api.post('/claims/items', d),
+  updateItem: (lid, d) => api.put(`/claims/items/${lid}`, d),
+  removeItem: (lid) => api.delete(`/claims/items/${lid}`),
+  removeItemReceipt: (lid, rid) => api.delete(`/claims/items/${lid}/receipts/${rid}`),
+  generate: (d) => api.post('/claims/generate', d),
+  cancel: (id) => api.post(`/claims/${id}/cancel`, {}),
   get: (id) => api.get(`/claims/${id}`),
   create: (d) => api.post('/claims', d),
   update: (id, d) => api.put(`/claims/${id}`, d),
