@@ -26,7 +26,7 @@ let LOGO = null;
 try { LOGO = fs.readFileSync(path.join(__dirname, '..', 'assets', 'pawvy-logo.png')); } catch { /* header still prints without the logo */ }
 
 // Same look as the invoice: navy band with the logo, title and date, the From block, an orange bar at the foot.
-function buildPdf({ title, dateLabel = '', from = [], subtitle, meta = [], blocks = [], landscape = false, footer = '' }) {
+function buildPdf({ summaryScale = 1, title, dateLabel = '', from = [], subtitle, meta = [], blocks = [], landscape = false, footer = '' }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', layout: landscape ? 'landscape' : 'portrait', margin: 40, bufferPages: true });
     const chunks = [];
@@ -64,30 +64,32 @@ function buildPdf({ title, dateLabel = '', from = [], subtitle, meta = [], block
 
     const ensure = (h) => { if (doc.y + h > bottom()) { doc.addPage(); doc.y = 40; return true; } return false; };
 
+    let S = summaryScale;   // text size of everything before the first page break (the summary); appendices after it use normal size
     for (const b of blocks) {
+      if (b.type === 'pagebreak') { doc.addPage(); doc.y = 40; S = 1; continue; }
       if (b.type === 'space') { doc.y += b.h || 10; continue; }
       if (b.type === 'heading') {
-        ensure(40);
-        doc.font('Helvetica-Bold').fontSize(9).fillColor(MUTED).text(clean(b.text).toUpperCase(), left, doc.y, { width, characterSpacing: 0.6 });
-        doc.y += 4;
+        ensure(40 * S);
+        doc.font('Helvetica-Bold').fontSize(9 * S).fillColor(MUTED).text(clean(b.text).toUpperCase(), left, doc.y, { width, characterSpacing: 0.6 });
+        doc.y += 4 * S;
         continue;
       }
       if (b.type === 'note') {
-        ensure(16);
-        doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(clean(b.text), left, doc.y, { width });
+        ensure(16 * S);
+        doc.font('Helvetica').fontSize(8.5 * S).fillColor(MUTED).text(clean(b.text), left, doc.y, { width });
         doc.y += 6;
         continue;
       }
       if (b.type === 'kv') {
         for (const [label, value, bold] of b.rows) {
-          ensure(18);
+          ensure(18 * S);
           const y = doc.y;
-          doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).fillColor(INK);
+          doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(10 * S).fillColor(INK);
           doc.text(clean(label), left, y + 3, { width: width * 0.68 });
           const h = doc.y - y;
           doc.text(clean(value), left + width * 0.68, y + 3, { width: width * 0.32, align: 'right' });
-          doc.moveTo(left, y + Math.max(h, 14) + 3).lineTo(left + width, y + Math.max(h, 14) + 3).lineWidth(0.5).strokeColor(LINE).stroke();
-          doc.y = y + Math.max(h, 14) + 6;
+          doc.moveTo(left, y + Math.max(h, 14 * S) + 3).lineTo(left + width, y + Math.max(h, 14 * S) + 3).lineWidth(0.5).strokeColor(LINE).stroke();
+          doc.y = y + Math.max(h, 14 * S) + 6;
         }
         doc.y += 6;
         continue;
@@ -98,13 +100,13 @@ function buildPdf({ title, dateLabel = '', from = [], subtitle, meta = [], block
         const xs = []; let x = left;
         cols.forEach(c => { xs.push(x); x += ((c.w || 1) / total) * width; });
         const cw = (i) => ((cols[i].w || 1) / total) * width - 6;
-        const fs = b.fontSize || 8.5;
+        const fs = (b.fontSize || 8.5) * S;
         const drawHead = () => {
           const y = doc.y;
-          doc.rect(left, y, width, 16).fill(SHADE);
-          doc.font('Helvetica-Bold').fontSize(7.5).fillColor(MUTED);
+          doc.rect(left, y, width, 16 * S).fill(SHADE);
+          doc.font('Helvetica-Bold').fontSize(7.5 * S).fillColor(MUTED);
           cols.forEach((c, i) => doc.text(clean(c.label).toUpperCase(), xs[i] + 3, y + 4.5, { width: cw(i), align: c.align || 'left', lineBreak: false }));
-          doc.y = y + 18;
+          doc.y = y + 18 * S;
         };
         const rowHeight = (r) => {
           doc.font('Helvetica').fontSize(fs);
@@ -127,7 +129,7 @@ function buildPdf({ title, dateLabel = '', from = [], subtitle, meta = [], block
           doc.y = y + h;
         }
         if (b.foot) {
-          const h = 20;
+          const h = 20 * S;
           if (doc.y + h > bottom()) { doc.addPage(); doc.y = 40; }
           const y = doc.y;
           doc.rect(left, y, width, h).fill(SHADE);

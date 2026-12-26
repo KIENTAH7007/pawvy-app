@@ -289,14 +289,15 @@ module.exports = function(db) {
           blocks.push({ type: 'note', text: 'The transfer has not been recorded yet.' });
         }
         blocks.push({ type: 'note', text: 'Costs paid personally are settled by taking them off the transfer, so they are not claimed again in an expense claim.' + (d.unrecorded_methods ? ' Some sales have no payment method recorded.' : '') });
+        if (inc.products || inc.ledger) blocks.push({ type: 'pagebreak' });   // appendices always start on a new page
         if (inc.products) {
-          blocks.push({ type: 'space', h: 8 });
           blocks.push({ type: 'heading', text: 'Appendix - sales by product' });
           blocks.push({ type: 'table', columns: [{ label: 'Brand', w: 1.3 }, { label: 'Product', w: 3 }, { label: 'Units', w: 0.7, align: 'right' }, { label: 'Net sales', w: 1.1, align: 'right' }],
             rows: d.products.map(p => [p.brand, p.name, String(p.qty), money(p.revenue)]),
             foot: ['', 'Total', String(d.products.reduce((t, p) => t + p.qty, 0)), money(d.products.reduce((t, p) => t + p.revenue, 0))] });
         }
         if (inc.ledger) {
+          if (inc.products) blocks.push({ type: 'space', h: 8 });
           blocks.push({ type: 'heading', text: 'Appendix - Sales Ledger' });
           blocks.push({ type: 'table', fontSize: 7.5,
             columns: [{ label: 'Date', w: 1 }, { label: 'Brand', w: 1 }, { label: 'Product', w: 2.6 }, { label: 'Qty', w: 0.5, align: 'right' }, { label: 'Unit', w: 0.8, align: 'right' }, { label: 'Disc/fee', w: 0.8, align: 'right' }, { label: 'Ship', w: 0.6, align: 'right' }, { label: 'Paid by', w: 1 }, { label: 'Net', w: 0.9, align: 'right' }],
@@ -304,6 +305,7 @@ module.exports = function(db) {
             foot: ['Total', '', '', String(d.rows.reduce((t, s) => t + s.qty, 0)), '', money(d.fees), money(d.shipping), '', money(d.net)] });
         }
         const buf = await buildPdf({
+          summaryScale: 1.25,
           title: d.kind || 'SALES REPORT', dateLabel: dText(today), subtitle: d.event,
           meta: [entity, `${period}`],
           footer: `${entity} - ${d.event}`, blocks,
