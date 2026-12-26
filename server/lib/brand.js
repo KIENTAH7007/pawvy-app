@@ -8,7 +8,7 @@ const LP = {
 };
 // The Pte Ltd's registered address and UEN are not known yet, so only its name and the email show.
 // Add address and uen here once the company is incorporated.
-const PTE = { name: 'Pawvy Pte Ltd', uen: null, address: [], contacts: [], email: LP.email };
+const PTE = { name: 'Pawvy SEA Pte Ltd', uen: null, address: [], contacts: [], email: LP.email };
 
 function fromLines(entity) {
   const e = /Pte/i.test(entity || '') ? PTE : LP;

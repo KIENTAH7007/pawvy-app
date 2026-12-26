@@ -7,7 +7,7 @@ import { Page, Card, Btn, Input, Select } from '../components/ui';
 // Event takings go to KT's own account first. The report shows the sales, how they were
 // collected, the event costs (and who paid each), the transfer that should be made to the
 // company and the transfer that was made, with the sales ledger lines as an appendix.
-const ENTITIES = ['Pawvy Pte Ltd', 'Pawvy Limited Partnership'];
+const ENTITIES = ['Pawvy SEA Pte Ltd', 'Pawvy Limited Partnership'];
 const fm = (v) => (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dText = (iso) => { if (!iso) return ''; const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${+d} ${MON[+m - 1]} ${y}`; };
@@ -18,7 +18,7 @@ const sect = { fontSize: 10.5, fontWeight: 700, letterSpacing: 1, color: 'var(--
 export default function EventReport() {
   const [events, setEvents] = useState([]);
   const [pick, setPick] = useState('');                // "name|market"
-  const [entity, setEntity] = useState(() => { try { return localStorage.getItem('pawvy_report_entity') || ENTITIES[1]; } catch { return ENTITIES[1]; } });
+  const [entity, setEntity] = useState(() => { try { const v = localStorage.getItem('pawvy_report_entity'); return ENTITIES.includes(v) ? v : ENTITIES[1]; } catch { return ENTITIES[1]; } });
   const [inc, setInc] = useState({ products: false, ledger: true });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');

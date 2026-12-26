@@ -58,6 +58,8 @@ export default function App() {
   const [activeEvent, setActiveEvent] = useState(null);
   const [payMethod, setPayMethod] = useState('');
   const [eventOpen, setEventOpen] = useState(false);
+  // Most event sales are PayNow (Touch 'n Go on the Malaysia link), so it is pre-selected; staff tap another method if needed.
+  const effMethod = payMethod || (MARKET === 'MY' ? 'Touch n Go' : 'PayNow');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const searchRef = useRef(null);
@@ -214,11 +216,10 @@ export default function App() {
       setSubmitError('At least one item is marked "Mailing required?" — please fill in the recipient name, address, and phone number below.');
       return;
     }
-    if (activeEvent && !payMethod) { setSubmitError('Please tap how the customer paid.'); return; }
-    setSubmitting(true); setSubmitError('');
+        setSubmitting(true); setSubmitError('');
     try {
       await posApi.checkout({
-        pay_method: activeEvent ? payMethod : undefined,
+        pay_method: activeEvent ? effMethod : undefined,
         items: cartLines.map((l, i) => {
           const calc = lineCalcs[i];
           let lineNote = null;
@@ -458,15 +459,15 @@ export default function App() {
                   <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--orange)', marginBottom: 8 }}>HOW DID THE CUSTOMER PAY? <span style={{ fontWeight: 400, color: 'rgba(245,242,235,.5)' }}>({activeEvent})</span></div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
                     {['PayNow', 'Touch n Go', 'Cash', 'Card'].map(m => (
-                      <button key={m} type="button" onClick={() => setPayMethod(m)} aria-pressed={payMethod === m}
+                      <button key={m} type="button" onClick={() => setPayMethod(m)} aria-pressed={effMethod === m}
                         style={{ padding: '12px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer',
-                          background: payMethod === m ? 'var(--orange)' : 'rgba(245,242,235,.06)', color: payMethod === m ? '#fff' : 'var(--cream)',
-                          border: `1px solid ${payMethod === m ? 'var(--orange)' : 'rgba(245,242,235,.15)'}` }}>
+                          background: effMethod === m ? 'var(--orange)' : 'rgba(245,242,235,.06)', color: effMethod === m ? '#fff' : 'var(--cream)',
+                          border: `1px solid ${effMethod === m ? 'var(--orange)' : 'rgba(245,242,235,.15)'}` }}>
                         {m === 'Touch n Go' ? "Touch 'n Go" : m}
                       </button>
                     ))}
                   </div>
-                  {!payMethod && submitError && /how the customer paid/i.test(submitError) && <div style={{ color: '#f87171', fontSize: 12, marginTop: 8 }}>{submitError}</div>}
+                  
                 </div>
               )}
 

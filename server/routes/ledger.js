@@ -17,7 +17,7 @@ const dText = (iso) => { const [y, m, d] = String(iso || '').slice(0, 10).split(
 const cur = (m) => (m === 'MY' ? 'MYR' : 'SGD');
 const safeName = (s) => String(s || 'report').replace(/[^A-Za-z0-9 _.-]+/g, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'report';
 
-const ENTITIES = ['Pawvy Pte Ltd', 'Pawvy Limited Partnership'];
+const ENTITIES = ['Pawvy SEA Pte Ltd', 'Pawvy Limited Partnership'];
 
 // ── Column catalogue for the ledger export ────────────────────────────
 const COLUMNS = [
@@ -84,7 +84,7 @@ module.exports = function(db) {
       if (q.format === 'pdf') {
         const body = rows.map(s => cols.map(c => c.num && typeof c.get(s) === 'number' ? (c.key === 'qty' ? String(c.get(s)) : money(c.get(s))) : c.get(s)));
         const buf = await buildPdf({
-          title: 'SALES LEDGER', dateLabel: dText(today), from: fromLines('Pawvy Limited Partnership'), subtitle: label, landscape: true,
+          title: 'SALES LEDGER', dateLabel: dText(today), subtitle: label, landscape: true,
           meta: [`${rows.length} rows`],
           footer: 'Pawvy - Sales Ledger',
           blocks: [
@@ -100,7 +100,7 @@ module.exports = function(db) {
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet('Sales Ledger');
       ws.addRow([]); ws.addRow([]);
-      xlsxBand(ws, 1, `Pawvy Limited Partnership - Sales Ledger - ${label}`, `${rows.length} rows, exported ${dText(today)}`, Math.max(cols.length, 6));
+      xlsxBand(ws, 1, `Pawvy Sales Ledger - ${label}`, `${rows.length} rows, exported ${dText(today)}`, Math.max(cols.length, 6));
       ws.addRow([]);
       const head = ws.addRow(cols.map(c => c.label));
       head.font = { name: 'Arial', bold: true, size: 10 };
@@ -304,8 +304,8 @@ module.exports = function(db) {
             foot: ['Total', '', '', String(d.rows.reduce((t, s) => t + s.qty, 0)), '', money(d.fees), money(d.shipping), '', money(d.net)] });
         }
         const buf = await buildPdf({
-          title: d.kind || 'SALES REPORT', dateLabel: dText(today), from: fromLines(entity), subtitle: d.event,
-          meta: [`${period}`],
+          title: d.kind || 'SALES REPORT', dateLabel: dText(today), subtitle: d.event,
+          meta: [entity, `${period}`],
           footer: `${entity} - ${d.event}`, blocks,
         });
         res.setHeader('Content-Type', 'application/pdf');

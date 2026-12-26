@@ -47,10 +47,10 @@ function buildPdf({ title, dateLabel = '', from = [], subtitle, meta = [], block
 
     // From block (left) and document details (right)
     let y0 = 94;
-    doc.font('Helvetica').fontSize(7.5).fillColor('#888888').text('FROM', left, y0, { characterSpacing: 0.8 });
+    if (from.length) doc.font('Helvetica').fontSize(7.5).fillColor('#888888').text('FROM', left, y0, { characterSpacing: 0.8 });
     doc.font('Helvetica-Bold').fontSize(9.5).fillColor(NAVY);
     const fromList = from.map(clean);
-    let yy = y0 + 11;
+    let yy = from.length ? y0 + 11 : y0;
     fromList.forEach((l, i) => {
       doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(i === 0 ? 10 : 8.5).fillColor(i === 0 ? NAVY : '#333333').text(l, left, yy, { width: width * 0.5, lineBreak: false });
       yy += i === 0 ? 13 : 11;
