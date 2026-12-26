@@ -315,6 +315,8 @@ export function fileToDataUrl(file) {
 // Expense claims (Dec 2026)
 export const claimsApi = {
   list: () => api.get('/claims'),
+  categories: () => api.get('/claims/categories'),
+  setCategories: (list) => api.put('/claims/categories', { categories: list }),
   items: () => api.get('/claims/items'),
   addItem: (d) => api.post('/claims/items', d),
   updateItem: (lid, d) => api.put(`/claims/items/${lid}`, d),

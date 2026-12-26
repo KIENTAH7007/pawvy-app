@@ -17,6 +17,7 @@ const { saveAttachment, openAttachment, AttachmentError } = require('../lib/atta
 // Master PIN only (not on the ops whitelist in server/auth.js).
 
 const COMPANY = 'Pawvy SEA Pte Ltd';
+const DEFAULT_CATS = ['Marketing', 'Storage', 'Delivery', 'Event', 'Platform Fee', 'Packaging', 'Travel', 'Meals', 'Office & supplies', 'Software', 'Other'];
 const n2 = (v) => Math.round(((+v || 0) + Number.EPSILON) * 100) / 100;
 const money = (v) => n2(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -87,6 +88,21 @@ module.exports = function(db) {
     if (claim.status === 'Submitted') { bad(res, 'This claim is submitted and locked. Reopen it first if something must change.'); return false; }
     return true;
   };
+
+  // ── categories KT can edit himself (kept in app_meta) ───────────────
+  const getCats = () => {
+    try { const v = JSON.parse(db.queryOne("SELECT value FROM app_meta WHERE key = 'claim_categories'")?.value || 'null'); if (Array.isArray(v) && v.length) return v; } catch { /* fall back */ }
+    return DEFAULT_CATS;
+  };
+  router.get('/categories', (req, res) => res.json({ categories: getCats() }));
+  router.put('/categories', (req, res) => {
+    const raw = Array.isArray(req.body.categories) ? req.body.categories : [];
+    const list = [...new Set(raw.map(x => String(x || '').trim().slice(0, 40)).filter(Boolean))];
+    if (!list.length) return bad(res, 'Keep at least one category.');
+    if (list.length > 40) return bad(res, 'Too many categories (40 at most).');
+    db.run("INSERT INTO app_meta (key, value) VALUES ('claim_categories', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [JSON.stringify(list)]);
+    res.json({ categories: list });
+  });
 
   // ── unclaimed expenses (claim_id = 0) ───────────────────────────────
   // These routes must stay above the '/:id' routes.
@@ -456,7 +472,8 @@ module.exports = function(db) {
   async function linesXlsx(f) {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Claim lines');
-    ws.columns = [{ width: 5 }, { width: 13 }, { width: 16 }, { width: 40 }, { width: 22 }, { width: 9 }, { width: 13 }, { width: 11 }, { width: 13 }, { width: 28 }];
+    ws.columns = [{ width: 5 }, { width: 14 }, { width: 18 }, { width: 42 }, { width: 22 }, { width: 10 }, { width: 14 }, { width: 20 }, { width: 15 }, { width: 34 }];
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
     ws.addRow([]); ws.addRow([]);
     xlsxBand(ws, 1, `${COMPANY} - Expense claim ${f.claim_number}`, `${f.title} - Claimant ${f.claimant}${periodText(f) ? ' - ' + periodText(f) : ''} - Status ${f.status}`, 10);
     ws.addRow([]);

@@ -23,6 +23,7 @@ function xlsxBand(ws, row1, title, sub, cols = 6) {
   }
   a.getCell(1).value = title; a.getCell(1).font = { name: 'Arial', bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
   b.getCell(1).value = sub; b.getCell(1).font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFF36F4A' } };
-  a.height = 24;
+  a.height = 30; b.height = 20;
+  a.alignment = { vertical: 'middle' }; b.alignment = { vertical: 'middle' };
 }
 module.exports = { LP, PTE, fromLines, xlsxBand };

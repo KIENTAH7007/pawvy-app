@@ -26,6 +26,8 @@ export default function PhoneExpense() {
   const [err, setErr] = useState('');
   const [recent, setRecent] = useState([]);
   const [flash, setFlash] = useState('');
+  const [cats, setCats] = useState(CLAIM_CATS);
+  useEffect(() => { claimsApi.categories().then(d => setCats(d.categories)).catch(() => {}); }, []);
 
   const load = useCallback(() => claimsApi.items().then(d => setRecent([...d.items].sort((a, b) => b.id - a.id).slice(0, 6))).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
@@ -72,7 +74,7 @@ export default function PhoneExpense() {
 
         <div style={lab}>Category</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-          {CLAIM_CATS.map(x => <button key={x} type="button" onClick={() => setCat(x)} aria-pressed={cat === x} style={chip(cat === x)}>{x}</button>)}
+          {cats.map(x => <button key={x} type="button" onClick={() => setCat(x)} aria-pressed={cat === x} style={chip(cat === x)}>{x}</button>)}
         </div>
 
         <div style={lab}>What it was for</div>

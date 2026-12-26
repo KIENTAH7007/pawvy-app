@@ -3,12 +3,19 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Plus, Trash2, Pencil, Paperclip, Download, ArrowLeft, AlertCircle, Search } from 'lucide-react';
 import { claimsApi, openAttachment, saveBlob } from '../api';
 import { prepareReceipt, CLAIM_CATS } from '../utils/receipt';
+
+// Categories are edited by KT (Edit categories on the list page) and kept on the server.
+function useCategories() {
+  const [cats, setCats] = useState(CLAIM_CATS);
+  const reload = useCallback(() => claimsApi.categories().then(d => setCats(d.categories)).catch(() => {}), []);
+  useEffect(() => { reload(); }, [reload]);
+  return [cats, reload];
+}
 import { Page, Card, Btn, Modal, Input, Select, Badge } from '../components/ui';
 import { localDateStr } from '../utils/dates';
 
 // Expense claims (Dec 2026): what KT spends personally for the company is claimed back in one claim per
 // quarter or half-year. Record only, no approval step. SG and MY lines can sit in the same claim.
-const CATS = CLAIM_CATS;
 const STATUS_C = { Draft: '#fbbf24', Submitted: '#4aa3ff', Reimbursed: '#7fc93e' };
 const fm = (v) => (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -41,6 +48,8 @@ function ClaimList() {
   const [showDone, setShowDone] = useState(false);
   const [editor, setEditor] = useState(null);      // null | {} new | item
   const [genOpen, setGenOpen] = useState(false);
+  const [catOpen, setCatOpen] = useState(false);
+  const [cats, reloadCats] = useCategories();
 
   const load = useCallback(() => Promise.all([claimsApi.items(), claimsApi.list()])
     .then(([i, c]) => { setItems(i.items); setClaims(c); setTicked(t => t.filter(id => i.items.some(x => x.id === id))); setError(''); })
@@ -59,7 +68,7 @@ function ClaimList() {
 
   return (
     <Page title="EXPENSE CLAIMS" subtitle="Add expenses as you spend, tick the ones to claim, generate the claim"
-      action={<Btn onClick={() => setEditor({})}><Plus size={14} /> Add expense</Btn>}>
+      action={<div style={{ display: 'flex', gap: 8 }}><Btn variant="ghost" onClick={() => setCatOpen(true)}>Edit categories</Btn><Btn onClick={() => setEditor({})}><Plus size={14} /> Add expense</Btn></div>}>
       {error && <div style={{ color: '#f87171', fontSize: 12, display: 'flex', gap: 6 }}><AlertCircle size={14} /> {error}</div>}
 
       <Card title="NOT CLAIMED YET" action={items.length > 0 && (
@@ -127,7 +136,8 @@ function ClaimList() {
       </Card>
       <div style={{ ...hint, maxWidth: 640 }}>Event costs you paid personally are already taken off the event transfer (see Event Report), so do not add them here.</div>
 
-      {editor && <LineModal item={editor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); load(); }} />}
+      {catOpen && <CategoryModal cats={cats} onClose={() => setCatOpen(false)} onSaved={() => { setCatOpen(false); reloadCats(); }} />}
+      {editor && <LineModal cats={cats} item={editor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); load(); }} />}
       {genOpen && <GenerateModal items={sel} total={selTotal} onClose={() => setGenOpen(false)} onDone={(c) => nav(`/expense-claims/${c.id}`)} />}
     </Page>
   );
@@ -282,7 +292,7 @@ function HeadModal({ claim, onClose, onSaved }) {
   );
 }
 
-function LineModal({ item, onClose, onSaved }) {
+function LineModal({ item, cats, onClose, onSaved }) {
   const line = item;
   const editing = !!line.id;
   const [f, setF] = useState({ date: line.date || '', category: line.category || '', description: line.description || '', supplier: line.supplier || '', market: line.market || 'SG', amount: line.amount || '' });
@@ -322,7 +332,7 @@ function LineModal({ item, onClose, onSaved }) {
         <div style={{ display: 'flex', gap: 10 }}>
           <Input label="Date on receipt *" type="date" max={localDateStr()} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />
           <Select label="Category *" value={f.category} onChange={e => setF({ ...f, category: e.target.value })}>
-            <option value="">Select</option>{CATS.map(x => <option key={x}>{x}</option>)}
+            <option value="">Select</option>{[...new Set([...(line.category ? [line.category] : []), ...cats])].map(x => <option key={x}>{x}</option>)}
           </Select>
         </div>
         <Input label="What it was for *" value={f.description} maxLength={200} placeholder="e.g. Facebook ads, November" onChange={e => setF({ ...f, description: e.target.value })} />
@@ -389,6 +399,23 @@ function ReimburseModal({ claim, onClose, onSaved }) {
         <Input label="Bank reference" value={ref} maxLength={200} placeholder="As on the bank statement" onChange={e => setRef(e.target.value)} />
         {err && <div style={{ color: '#f87171', fontSize: 12 }}>{err}</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={save}>Save</Btn></div>
+      </div>
+    </Modal>
+  );
+}
+
+function CategoryModal({ cats, onClose, onSaved }) {
+  const [text, setText] = useState(cats.join('\n'));
+  const [err, setErr] = useState('');
+  async function save() { try { await claimsApi.setCategories(text.split('\n')); onSaved(); } catch (e) { setErr(e.message); } }
+  return (
+    <Modal open title="EXPENSE CATEGORIES" onClose={onClose} width={440}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={hint}>One category per line. Add a new one on a new line, or delete a line to remove it. The order here is the order on the phone page. Expenses you already added keep their category.</div>
+        <textarea aria-label="Categories" value={text} onChange={e => setText(e.target.value)} rows={12}
+          style={{ width: '100%', boxSizing: 'border-box', padding: 10, background: 'var(--navy-light)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--cream)', fontSize: 13, fontFamily: 'inherit' }} />
+        {err && <div style={{ color: '#f87171', fontSize: 12 }}>{err}</div>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={save}>Save categories</Btn></div>
       </div>
     </Modal>
   );
