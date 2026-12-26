@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { fromLines, xlsxBand } = require('../lib/brand');
 const ExcelJS = require('exceljs');
 const { localDateStr } = require('../utils/dates');
 const { buildPdf } = require('../lib/simplePdf');
@@ -83,8 +84,8 @@ module.exports = function(db) {
       if (q.format === 'pdf') {
         const body = rows.map(s => cols.map(c => c.num && typeof c.get(s) === 'number' ? (c.key === 'qty' ? String(c.get(s)) : money(c.get(s))) : c.get(s)));
         const buf = await buildPdf({
-          title: 'SALES LEDGER', subtitle: label, landscape: true,
-          meta: [`${rows.length} rows`, `Printed ${dText(today)}`],
+          title: 'SALES LEDGER', dateLabel: dText(today), from: fromLines('Pawvy Limited Partnership'), subtitle: label, landscape: true,
+          meta: [`${rows.length} rows`],
           footer: 'Pawvy - Sales Ledger',
           blocks: [
             { type: 'table', fontSize: 7.5, columns: cols.map(c => ({ label: c.label, w: c.w, align: c.align })), rows: body },
@@ -98,8 +99,8 @@ module.exports = function(db) {
 
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet('Sales Ledger');
-      ws.addRow([`Pawvy Sales Ledger - ${label}`]).font = { name: 'Arial', bold: true, size: 12 };
-      ws.addRow([`${rows.length} rows, exported ${dText(today)}`]).font = { name: 'Arial', size: 9, color: { argb: 'FF6B7385' } };
+      ws.addRow([]); ws.addRow([]);
+      xlsxBand(ws, 1, `Pawvy Limited Partnership - Sales Ledger - ${label}`, `${rows.length} rows, exported ${dText(today)}`, Math.max(cols.length, 6));
       ws.addRow([]);
       const head = ws.addRow(cols.map(c => c.label));
       head.font = { name: 'Arial', bold: true, size: 10 };
@@ -142,7 +143,16 @@ module.exports = function(db) {
              GROUP_CONCAT(DISTINCT s.channel) AS channels
       FROM sales s WHERE COALESCE(s.voided,0)=0 AND s.event_name IS NOT NULL AND s.event_name <> ''
       GROUP BY s.event_name, s.market ORDER BY date_to DESC, s.event_name`);
-    res.json(rows.map(r => ({ ...r, channels: String(r.channels || '').split(',') })));
+    // Status tag per event: Transfer pending (no transfer recorded), Transferred (matches), Check difference
+    res.json(rows.map(r => {
+      const d = eventData(r.event_name, r.market);
+      let status = 'pending', difference = null, expected = null;
+      if (!d.error) {
+        expected = d.expected_transfer; difference = d.difference;
+        if (d.difference !== null && d.difference !== undefined) status = Math.abs(d.difference) > 0.005 ? 'check' : 'transferred';
+      }
+      return { ...r, channels: String(r.channels || '').split(','), status, difference, expected_transfer: expected };
+    }));
   });
 
   // Event names used before (sales and costs), for the type-ahead on the entry screens
@@ -294,8 +304,8 @@ module.exports = function(db) {
             foot: ['Total', '', '', String(d.rows.reduce((t, s) => t + s.qty, 0)), '', money(d.fees), money(d.shipping), '', money(d.net)] });
         }
         const buf = await buildPdf({
-          title: entity.toUpperCase(), subtitle: d.kind === 'EVENT SALES REPORT' ? 'Event sales report' : 'Sales report',
-          meta: [d.event, `${period}`, `Prepared ${dText(today)}`],
+          title: d.kind || 'SALES REPORT', dateLabel: dText(today), from: fromLines(entity), subtitle: d.event,
+          meta: [`${period}`],
           footer: `${entity} - ${d.event}`, blocks,
         });
         res.setHeader('Content-Type', 'application/pdf');
@@ -309,9 +319,8 @@ module.exports = function(db) {
       const bold = { name: 'Arial', bold: true, size: 10 };
       ws.columns = [{ width: 58 }, { width: 22 }, { width: 22 }, { width: 14 }];
       const put = (vals, opt = {}) => { const r = ws.addRow(vals); r.font = { name: 'Arial', size: 10, ...opt }; return r; };
-      put([entity.toUpperCase()], { bold: true, size: 14 });
-      put([`${d.kind === 'EVENT SALES REPORT' ? 'Event sales report' : 'Sales report'} - ${d.event} - ${period}`]);
-      put([`Prepared ${dText(today)}. Amounts in ${c}.`], { color: { argb: 'FF6B7385' } });
+      put([]); put([]);
+      xlsxBand(ws, 1, `${entity} - ${d.kind === 'EVENT SALES REPORT' ? 'Event sales report' : 'Sales report'}`, `${d.event} - ${period} - Prepared ${dText(today)}. Amounts in ${c}.`, 4);
       put([]);
       put(['1 - SALES'], { bold: true });
       const rGoods = put([`Sales before discounts (${d.lines} sale lines)`, d.goods]).number;

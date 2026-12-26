@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Download, AlertCircle, CheckCircle } from 'lucide-react';
+import { Download, AlertCircle, CheckCircle, Search } from 'lucide-react';
 import { ledgerApi, saveBlob } from '../api';
 import { Page, Card, Btn, Input, Select } from '../components/ui';
 
@@ -26,10 +26,28 @@ export default function EventReport() {
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
+  const thisYear = String(new Date().getFullYear());
+  const [year, setYear] = useState(thisYear);          // 'all' or a year; old events stay, they are only filtered out of view
+  const [q, setQ] = useState('');
+  const [statusF, setStatusF] = useState('all');
 
-  useEffect(() => {
-    ledgerApi.events().then(list => { setEvents(list); if (list.length) setPick(p => p || `${list[0].event_name}|${list[0].market}`); }).catch(e => setError(e.message));
-  }, []);
+  const loadEvents = useCallback(() => ledgerApi.events().then(list => {
+    setEvents(list);
+    if (list.length) setPick(p => p || `${list[0].event_name}|${list[0].market}`);
+  }).catch(e => setError(e.message)), []);
+  useEffect(() => { loadEvents(); }, [loadEvents]);
+
+  const years = [...new Set(events.map(e => String(e.date_to || e.date_from).slice(0, 4)))].sort().reverse();
+  if (!years.includes(thisYear)) years.unshift(thisYear);
+  const shown = events.filter(e =>
+    (year === 'all' || String(e.date_to || e.date_from).slice(0, 4) === year)
+    && (statusF === 'all' || e.status === statusF)
+    && (!q.trim() || e.event_name.toLowerCase().includes(q.trim().toLowerCase())));
+  const STATUS = {
+    pending: { text: 'Transfer pending', color: '#fbbf24' },
+    transferred: { text: 'Transferred', color: '#7fc93e' },
+    check: { text: 'Check difference', color: '#f87171' },
+  };
   useEffect(() => { try { localStorage.setItem('pawvy_report_entity', entity); } catch { /* storage unavailable */ } }, [entity]);
 
   const query = useCallback((extra = {}) => {
@@ -52,7 +70,7 @@ export default function EventReport() {
     try {
       await ledgerApi.setTransfer({ event_name: data.event, transfer_date: tf.date, amount: tf.amount, reference: tf.reference });
       setSavedMsg('Transfer saved.');
-      load();
+      load(); loadEvents();
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   }
   async function exportFile(format) {
@@ -84,11 +102,44 @@ export default function EventReport() {
           <div style={{ width: 380, flex: 'none', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Card title="EVENT">
               <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <Select label="Event" value={pick} onChange={e => setPick(e.target.value)}>
-                  {events.map(ev => <option key={`${ev.event_name}|${ev.market}`} value={`${ev.event_name}|${ev.market}`}>
-                    {ev.event_name} ({ev.market}) · {dText(ev.date_from)}{ev.date_to !== ev.date_from ? ` – ${dText(ev.date_to)}` : ''}
-                  </option>)}
-                </Select>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <div style={{ flex: 1 }}>
+                    <Select label="Year" value={year} onChange={e => setYear(e.target.value)}>
+                      {years.map(y => <option key={y} value={y}>{y}</option>)}
+                      <option value="all">All years</option>
+                    </Select>
+                  </div>
+                  <div style={{ flex: 1.3 }}>
+                    <Select label="Status" value={statusF} onChange={e => setStatusF(e.target.value)}>
+                      <option value="all">All</option>
+                      <option value="pending">Transfer pending</option>
+                      <option value="check">Check difference</option>
+                      <option value="transferred">Transferred</option>
+                    </Select>
+                  </div>
+                </div>
+                <div style={{ position: 'relative' }}>
+                  <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--cream-30)' }} />
+                  <input aria-label="Search events" value={q} onChange={e => setQ(e.target.value)} placeholder="Search event name"
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '9px 10px 9px 30px', background: 'var(--navy-light)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--cream)', fontSize: 13 }} />
+                </div>
+                <div data-testid="event-list" style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
+                  {shown.length === 0 && <div style={{ padding: 14, fontSize: 12, color: 'var(--cream-60)' }}>No events match. Try another year or clear the search.</div>}
+                  {shown.map(ev => {
+                    const key = `${ev.event_name}|${ev.market}`; const st = STATUS[ev.status] || STATUS.pending; const on = key === pick;
+                    return (
+                      <div key={key} role="option" aria-selected={on} onClick={() => setPick(key)}
+                        style={{ padding: '8px 12px', cursor: 'pointer', borderBottom: '1px solid rgba(245,242,235,.06)', background: on ? 'rgba(243,111,74,.14)' : 'transparent' }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--cream)' }}>{ev.event_name} <span style={{ fontWeight: 400, color: 'var(--cream-30)' }}>({ev.market})</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 2, fontSize: 11 }}>
+                          <span style={{ color: 'var(--cream-60)' }}>{dText(ev.date_from)}{ev.date_to !== ev.date_from ? ` – ${dText(ev.date_to)}` : ''}</span>
+                          <span style={{ color: st.color, fontWeight: 700 }}>{st.text}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--cream-30)' }}>{shown.length} of {events.length} events. Old events are never deleted, only filtered out of view.</div>
                 <Select label="Company on the report" value={entity} onChange={e => setEntity(e.target.value)}>
                   {ENTITIES.map(x => <option key={x} value={x}>{x}</option>)}
                 </Select>

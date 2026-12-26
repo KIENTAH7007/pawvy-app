@@ -1337,6 +1337,7 @@ function createSchema() {
   try { db.run("ALTER TABLE operating_costs ADD COLUMN event_name TEXT"); } catch(e) {}
   try { db.run("ALTER TABLE payments ADD COLUMN bank_ticked INTEGER DEFAULT 0"); } catch(e) {}
   try { db.run("ALTER TABLE payments ADD COLUMN bank_ticked_at DATETIME"); } catch(e) {}
+  db.run(`CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)`);
   db.run(`CREATE TABLE IF NOT EXISTS event_transfers (
     event_name TEXT PRIMARY KEY,
     transfer_date TEXT,

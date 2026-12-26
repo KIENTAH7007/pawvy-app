@@ -17,7 +17,7 @@ const marketOf = (v) => (String(v || '').toUpperCase() === 'MY' ? 'MY' : 'SG');
 //   - No approval queue — "Thank you!" writes straight to Sales Ledger
 //   - No Telegram/email notification (this isn't a queue item needing review)
 //   - Optional mailing details captured when an item needs to be posted out
-module.exports = function(db, inventoryRouter) {
+module.exports = function(db, inventoryRouter, auth) {
   const router = Router();
 
   function stockStatus(totalQty) {
@@ -95,12 +95,40 @@ module.exports = function(db, inventoryRouter) {
   // Sale tab), deducts inventory the same way every other sale does, and
   // returns straight away. No portal_orders row, no pending-approval step,
   // no notification — this is meant to feel instant at a live event.
+  // ── Active event (Dec 2026) ─────────────────────────────────────────
+  // While an event is active every POS sale is saved with the event name and how the customer
+  // paid, so it flows into the Sales Ledger and the Event Report. Setting or ending the event needs
+  // the owner PIN (the POS itself needs no login and customers can see the screen).
+  const POS_METHODS = ['PayNow', 'Touch n Go', 'Cash', 'Card', 'Bank transfer', 'Other'];
+  const activeEvent = () => db.queryOne("SELECT value FROM app_meta WHERE key = 'pos_active_event'")?.value || null;
+
+  router.get('/active-event', (req, res) => res.json({ event_name: activeEvent() }));
+
+  router.put('/active-event', (req, res) => {
+    const chk = auth.checkMasterPin(req, req.body?.pin);
+    if (!chk.ok) return res.status(chk.status).json({ error: chk.error });
+    const name = String(req.body?.event_name || '').trim().slice(0, 80);
+    if (name) {
+      db.run("INSERT INTO app_meta (key, value) VALUES ('pos_active_event', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [name]);
+    } else {
+      db.run("DELETE FROM app_meta WHERE key = 'pos_active_event'");
+    }
+    res.json({ event_name: name || null });
+  });
+
   router.post('/checkout', (req, res) => {
     const { items, shipping_charged, shipping_cost, notes, mailing_name, mailing_address, mailing_phone, shipping_channel, customer_email, pdpa_consent, pdpa_consent_text } = req.body;
     const mk = marketOf(req.body.market);
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Cart is empty.' });
+    }
+
+    // Event running: the sale carries its name (read here, never trusted from the screen) and needs a payment method.
+    const eventName = activeEvent();
+    const payMethod = String(req.body.pay_method || '');
+    if (eventName && !POS_METHODS.includes(payMethod)) {
+      return res.status(400).json({ error: 'Please choose how the customer paid.' });
     }
 
     // If any line is flagged mailing_required, a real recipient name/
@@ -198,8 +226,8 @@ module.exports = function(db, inventoryRouter) {
           (date, product_id, partner_id, channel, market, qty, unit_cost, unit_price,
            platform_fee_pct, platform_fee_amt, shipping_charged, shipping_cost, notes,
            mailing_name, mailing_address, mailing_phone, shipping_channel, mailing_required,
-           customer_email, pdpa_consent, pdpa_consent_text, pdpa_consent_at, currency, fx_rate)
-        VALUES (?,?,?,?,?,?,?,?,0,0,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           customer_email, pdpa_consent, pdpa_consent_text, pdpa_consent_at, currency, fx_rate, event_name, pay_method)
+        VALUES (?,?,?,?,?,?,?,?,0,0,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       `, [
         today, line.product_id, null, 'Event Sale', mk, qty, unitCost, unitPrice,
         isFirst ? shipCharged : 0,
@@ -218,6 +246,7 @@ module.exports = function(db, inventoryRouter) {
         hasConsentedEmail ? (pdpa_consent_text || null) : null,
         consentTimestamp,
         st.currency, st.fx_rate,
+        eventName, eventName ? payMethod : null,
       ]);
       saleIds.push(result.lastID);
 

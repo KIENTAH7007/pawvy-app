@@ -15,6 +15,13 @@ async function handle(res) {
 export const posApi = {
   getCatalogue: () => fetch(`${BASE}/catalogue${Q}`).then(handle),
   getActiveCampaign: () => fetch(`${BASE}/active-campaign${Q}`).then(handle),
+  getActiveEvent: () => fetch(`${BASE}/active-event`).then(handle),
+  // Needs the owner PIN. An empty name ends the event.
+  setActiveEvent: (pin, event_name) => fetch(`${BASE}/active-event`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pin, event_name }),
+  }).then(handle),
   checkout: (payload) => fetch(`${BASE}/checkout`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

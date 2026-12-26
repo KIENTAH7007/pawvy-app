@@ -40,6 +40,7 @@ export function RecordPaymentModal({ open, doc, onClose, onSaved }) {
   const [time, setTime] = useState(nowTime());
   const [method, setMethod] = useState('');
   const [reference, setReference] = useState('');
+  const [seenInBank, setSeenInBank] = useState(true);   // ticked by default: counts as matched in the Monthly Sales Pack
   const [note, setNote] = useState('');
   const [proof, setProof] = useState(null);
   const [others, setOthers] = useState([]);
@@ -78,6 +79,7 @@ export function RecordPaymentModal({ open, doc, onClose, onSaved }) {
         paid_at: `${date} ${hms}`, method, reference, note,
         proof: proof ? { data_url: proof.data_url, filename: proof.filename } : undefined,
         also_invoice_ids: [...ticked],
+        bank_ticked: seenInBank,
       });
       onSaved && onSaved();
     } catch (e) { setError(e.message || 'Could not record the payment.'); setSaving(false); }
@@ -125,6 +127,14 @@ export function RecordPaymentModal({ open, doc, onClose, onSaved }) {
             onChange={e => setReference(e.target.value)} />
           <div style={hint}>Copy what the customer typed on the transfer, as it shows on the bank statement. It does not have to match the invoice number.</div>
         </div>
+
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, cursor: 'pointer' }}>
+          <input type="checkbox" checked={seenInBank} onChange={e => setSeenInBank(e.target.checked)} style={{ accentColor: '#7fc93e', marginTop: 3 }} />
+          <span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--cream)' }}>Seen in bank statement</span><br />
+            <span style={{ fontSize: 11, color: 'var(--cream-60)' }}>Ticks this payment as matched in the Monthly Sales Pack. Untick it if you are recording before you have checked the bank.</span>
+          </span>
+        </label>
 
         {others.length > 0 && (
           <div style={{ padding: '10px 12px', border: '1px dashed var(--border)', borderRadius: 8 }}>

@@ -1,18 +1,15 @@
-# Pawvy App - Part 2 (Sales Ledger, events, Month-End reminder and Monthly Sales Pack)
+# Pawvy App - Part 2b (POS event name, event list filters, bank tick, branded PDFs)
 
-Built on main at 7fa8c60 ("Customer credits and rebates reduce profit in P&L and Dashboard").
-17 files, all complete files (not diffs). Nothing was pushed by me.
+Built on the STAGING branch as it is now (commit 9d487aa, which already has Part 2). Main is still at 7fa8c60, so the final merge to main brings Part 2 and Part 2b together.
+15 files, all complete files (not diffs). Nothing was pushed by me.
 
 ## What is in it
-1. Sales Ledger: pick-any Brand and Partner filters; Columns chooser (remembered in the browser); Export Excel / Export PDF of exactly the rows and columns on screen; new "Invoice # / Paid" column plus optional Event, Payment method and Unit cost columns.
-2. Event Sale screen: Event name (required for the "Event Sale" channel) and "Paid by" (PayNow, cash, card...) saved on each sale; both stay filled for the next sale.
-3. Operating Costs: optional Event name and "Paid by" (the company / KT personally).
-4. New "Event Report" page: summary, how it was collected, event costs with who paid, expected transfer, transfer record, Sales Ledger lines as an appendix. PDF and Excel.
-5. Month-End Files: new tab "Monthly Sales Pack (your own check)" with opening / issued / received / closing unpaid, bank tick-off per payment, Excel and PDF. The Month-End Files tab turns amber with a dot from the 1st of each month until the previous month's zip is downloaded (shared by the team).
-6. Credit descriptions: "What is this credit for?" is required on every credit line and on the SOA "Manual CN override" (new text box). Saved text goes on the SOA and into the credit memo CSV.
-7. OTCM files: no 0.00 payment rows (invoice fully covered by a credit memo); descriptions are plain text (no dots/dashes that Excel shows as garbage).
+1. POS event mode: a new "Event" button at the top of the POS asks for the OWNER PIN, then the event name. While an event is on, every till shows "Event: <name>", staff must tap how the customer paid (PayNow, Touch 'n Go, Cash, Card) before "Thank you!", and each sale goes into the Sales Ledger with the event name and method by itself (channel Event Sale). Tap the badge, enter the PIN, "End event" to go back to normal. Works on /pos and /pos/my. The PIN is checked on the server, is never kept on the device, and shares the same wrong-PIN lock-out as the login. The event name is stored on the server, never taken from the screen. When no event is on, the POS behaves exactly as before.
+2. Event Report list: Year filter (this year by default, "All years" available), name search, Status filter, and a tag on each event: Transfer pending / Transferred / Check difference. Events are never deleted.
+3. Record payment pop-up: new "Seen in bank statement" tick box, ticked by default. It ticks the payment in the Monthly Sales Pack automatically; untick it if you record before checking the bank. You can still change it in the Pack.
+4. Branding: Event Report, Sales Ledger export and Monthly Sales Pack PDFs now use the invoice look (navy header band with the Pawvy logo, title and date in orange, From block with company details and UEN, orange bar at the foot). The Excel files get the navy title band. For "Pawvy Pte Ltd" only the name and email print for now, because its address and UEN are not in the app yet (add them in server/lib/brand.js after incorporation).
 
-New database columns are added automatically on startup (sales.event_name, sales.pay_method, operating_costs.paid_by / event_name, payments.bank_ticked, a small event_transfers table). Nothing existing is changed or removed.
+New database table: app_meta (key/value), created automatically on startup. Nothing existing is changed or removed.
 
 ## Step 1 - put it on STAGING
 ```
@@ -21,10 +18,10 @@ git checkout staging
 git pull
 git merge main
 ```
-Unzip this package over the repo folder (it keeps the same folder paths, so files land in client/src/... and server/...), then:
+Unzip this package over the repo folder (same folder paths), then:
 ```
 git add -A
-git commit -m "Part 2: Sales Ledger filters/columns/export, event report, Month-End reminder and Monthly Sales Pack, required credit descriptions"
+git commit -m "Part 2b: POS event name and payment method, event list filters, bank tick in Record payment, branded PDFs"
 git push origin staging
 ```
 
@@ -37,18 +34,15 @@ git push origin main
 ```
 
 ## Suggested checks on staging
-- Sales Ledger: pick two brands, untick Profit under Columns, Export Excel and PDF: same rows and columns as the screen.
-- Event Sale: record one sale as "Pet Expo TEST" (Cash). Add a cost under Operating Costs for "Pet Expo TEST" with Paid by KT personally. Open Event Report, enter the transfer, export PDF. Then void the test sale and delete the test cost.
-- Month-End Files > Monthly Sales Pack: pick last month, confirm "Ties out", tick one payment.
-- Invoices > Generate SOA with a Manual CN: the "What is this credit note for?" box must be filled in before the button works.
+- Open /pos on a phone: Event > owner PIN > "Pet Expo TEST". Sell one item, tap a payment method, then check Sales Ledger (Event column, Pay method column) and Event Report. Then End event on the POS and void the test sale.
+- Try a wrong PIN on the Event pop-up: it must refuse.
+- Invoices & Docs > Record payment: "Seen in bank statement" is ticked; check the payment shows ticked in Month-End Files > Monthly Sales Pack.
+- Export the Event Report, Sales Ledger and Monthly Sales Pack as PDF and look at the header and footer.
 
 ## Tested / not tested
-Tested on a clean copy of main (fresh clone, npm install, build): 33 + 34 backend checks (events, costs, report numbers, exports, filters, Ops PIN refused, monthly pack arithmetic and tie-out, bank tick, credit rules, OTCM CSV changes), 8 reminder-date checks with a pretend clock (including 1 Jan / 1 Feb behaviour), and 22 + 22 + 17 browser checks (ledger filters/columns/export, event report, costs form, Event Sale rules, pack tick-off, reminder highlight and clearing, every page loads with no console errors).
-Not tested: your real staging data and Railway bucket; the reminder against the real calendar (the date rule was tested with a pretend clock, the screen highlight with a faked reply); phone-size layouts of the new screens; Excel/PDF files were opened by script and the PDFs looked at, not opened in Excel itself.
+Tested on a clean copy of staging (npm install, build of app and POS): 27 backend checks for part 2b (event set/end with PIN, wrong and missing PIN, lock-out after repeated wrong PINs, method required only during an event, sale carries the server's event name, status tags, PDFs), 12 checks for the monthly pack including a November invoice paid in December (shows in December section B with the bank tick on, opening / received / closing tie, stays out of November), 22 browser checks (POS on phone size, second till and /pos/my, event list filters, tick box), and the earlier Part 2 suites again (33 + 34 + 8 + 22 + 22 + 17), all passing.
+Not tested: your real staging data and Railway; a real phone or tablet at an event; the PDFs in a real printer or Excel (PDFs were looked at as images, Excel files opened by script only); a real second till on Wi-Fi (tills pick up a started or ended event within a minute, or on refresh).
 
 ## Things to know
-- The reminder starts after November 2026, so the first reminder is on 1 Jan 2027 (for December).
-- Older event sales have no payment method; they show as "Not recorded" in the report.
-- "Sale lines" in the report are Ledger rows (one per product line), not customer baskets.
-- The discount line in the event report also includes any card/processing fee typed on the Event Sale screen, because the app stores both together.
-- Ledger export is Master PIN only (the Ops login cannot open it).
+- Another till can take up to a minute to show a newly started or ended event (or refresh the page).
+- If a sale is rung up while the event is on, it is saved under that event even if the till screen had not refreshed yet; the till then shows a message asking for the payment method.

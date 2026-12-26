@@ -103,7 +103,7 @@ async function startServer() {
   app.use('/api/ledger',      require('./routes/ledger')(db));
   app.use('/api/attachments', require('./routes/attachments')(db));
   app.use('/api/portal',      require('./routes/portal')(db));
-  app.use('/api/pos',         require('./routes/pos')(db, inventoryRouter));
+  app.use('/api/pos',         require('./routes/pos')(db, inventoryRouter, auth));
   app.use('/api/orders',      require('./routes/orders')(db, inventoryRouter));
   app.use('/api/shipments',   require('./routes/shipments')(db, inventoryRouter));
   app.use('/api/restock',     require('./routes/restock')(db, inventoryRouter));

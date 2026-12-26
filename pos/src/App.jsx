@@ -53,6 +53,11 @@ export default function App() {
   // mailing_name/address/phone fields below, which still apply to every
   // line — this only marks WHICH lines actually need to go in the mail.
   const [mailingRequired, setMailingRequired] = useState({}); // { [product_id]: boolean }
+  // Event mode (Dec 2026): the owner sets the event name behind the PIN. Every sale made while it is on
+  // carries the name and how the customer paid, and goes into the Sales Ledger by itself.
+  const [activeEvent, setActiveEvent] = useState(null);
+  const [payMethod, setPayMethod] = useState('');
+  const [eventOpen, setEventOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const searchRef = useRef(null);
@@ -76,6 +81,13 @@ export default function App() {
     posApi.getActiveCampaign()
       .then(setActiveCampaign)
       .catch(() => setActiveCampaign(null));
+  }, []);
+
+  useEffect(() => {
+    const load = () => posApi.getActiveEvent().then(r => setActiveEvent(r.event_name || null)).catch(() => {});
+    load();
+    const t = setInterval(load, 60000);   // other tills pick up a start or end within a minute
+    return () => clearInterval(t);
   }, []);
 
   const byId = useMemo(() => {
@@ -202,9 +214,11 @@ export default function App() {
       setSubmitError('At least one item is marked "Mailing required?" — please fill in the recipient name, address, and phone number below.');
       return;
     }
+    if (activeEvent && !payMethod) { setSubmitError('Please tap how the customer paid.'); return; }
     setSubmitting(true); setSubmitError('');
     try {
       await posApi.checkout({
+        pay_method: activeEvent ? payMethod : undefined,
         items: cartLines.map((l, i) => {
           const calc = lineCalcs[i];
           let lineNote = null;
@@ -235,12 +249,15 @@ export default function App() {
       setView('success');
     } catch (e) {
       setSubmitError(e.message);
+      // The till may be out of date (an event was started on another till): pick it up so the payment buttons appear.
+      posApi.getActiveEvent().then(r => setActiveEvent(r.event_name || null)).catch(() => {});
     } finally {
       setSubmitting(false);
     }
   }
 
   function resetForNextSale() {
+    setPayMethod('');
     setCart({}); setShipping(''); setNotes(''); setShippingCost('');
     setMailingName(''); setMailingAddress(''); setMailingPhone(''); setShippingChannel('');
     setCustomerEmail(''); setPdpaConsent(false);
@@ -436,6 +453,23 @@ export default function App() {
                 <strong style={{ color: 'var(--orange)' }}>{CURRENCY_LABEL} {cartTotal.toFixed(2)}</strong>
               </div>
 
+              {activeEvent && (
+                <div style={{ padding: 14, border: '1px solid rgba(243,111,74,.4)', borderRadius: 10, background: 'rgba(243,111,74,.06)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--orange)', marginBottom: 8 }}>HOW DID THE CUSTOMER PAY? <span style={{ fontWeight: 400, color: 'rgba(245,242,235,.5)' }}>({activeEvent})</span></div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                    {['PayNow', 'Touch n Go', 'Cash', 'Card'].map(m => (
+                      <button key={m} type="button" onClick={() => setPayMethod(m)} aria-pressed={payMethod === m}
+                        style={{ padding: '12px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer',
+                          background: payMethod === m ? 'var(--orange)' : 'rgba(245,242,235,.06)', color: payMethod === m ? '#fff' : 'var(--cream)',
+                          border: `1px solid ${payMethod === m ? 'var(--orange)' : 'rgba(245,242,235,.15)'}` }}>
+                        {m === 'Touch n Go' ? "Touch 'n Go" : m}
+                      </button>
+                    ))}
+                  </div>
+                  {!payMethod && submitError && /how the customer paid/i.test(submitError) && <div style={{ color: '#f87171', fontSize: 12, marginTop: 8 }}>{submitError}</div>}
+                </div>
+              )}
+
               {/* Payment Instructions — replaces the Order Portal's Delivery card here,
                   since this is a paid-on-the-spot (or mailed) sale, not a wholesale order. */}
               <div style={{
@@ -597,6 +631,7 @@ export default function App() {
   // catalogue view
   return (
     <div style={{ minHeight: '100vh', paddingBottom: cartCount > 0 ? 84 : 24 }}>
+      {eventOpen && <EventModal activeEvent={activeEvent} onClose={() => setEventOpen(false)} onChanged={name => { setActiveEvent(name); setPayMethod(''); setEventOpen(false); }} />}
       <TopBar>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ width: 34, height: 34, background: 'var(--orange)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -604,6 +639,12 @@ export default function App() {
           </div>
           <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: 20, letterSpacing: 1 }}>PAWVY POS SYSTEM</div>
         </div>
+        <button type="button" onClick={() => setEventOpen(true)} title="Set or end the event (owner PIN)"
+          style={{ marginLeft: 'auto', flexShrink: 0, borderRadius: 100, padding: '6px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+            background: activeEvent ? 'rgba(127,201,62,.15)' : 'rgba(245,242,235,.06)', color: activeEvent ? '#7fc93e' : 'rgba(245,242,235,.6)',
+            border: `1px solid ${activeEvent ? 'rgba(127,201,62,.5)' : 'rgba(245,242,235,.18)'}` }}>
+          {activeEvent ? `Event: ${activeEvent}` : 'Event'}
+        </button>
         {activeCampaign?.active && (
           <div
             title={activeCampaign.name || 'Active campaign'}
@@ -756,3 +797,42 @@ const submitBtnStyle = {
   height: 46, borderRadius: 10, border: 'none', background: 'var(--orange)',
   color: 'var(--navy)', fontSize: 14.5, fontWeight: 700, cursor: 'pointer',
 };
+
+
+// Owner PIN pop-up: start an event (name) or end the running one. The PIN is checked on the server and is not kept on this device.
+function EventModal({ activeEvent, onClose, onChanged }) {
+  const [pin, setPin] = useState('');
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function go(eventName) {
+    setBusy(true); setError('');
+    try { const r = await posApi.setActiveEvent(pin, eventName); onChanged(r.event_name || null); }
+    catch (e) { setError(e.message); setBusy(false); }
+  }
+  return (
+    <div role="dialog" aria-label="Event" style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: 'var(--navy)', border: '1px solid rgba(245,242,235,.15)', borderRadius: 12, padding: 20, width: '100%', maxWidth: 360 }}>
+        <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: 22, letterSpacing: 1, marginBottom: 4 }}>{activeEvent ? 'END EVENT' : 'START EVENT'}</div>
+        <div style={{ fontSize: 12, color: 'rgba(245,242,235,.55)', marginBottom: 14, lineHeight: 1.5 }}>
+          {activeEvent
+            ? <>Event running: <b style={{ color: '#7fc93e' }}>{activeEvent}</b>. Every sale on every till is saved under it. Ending it returns to normal sales.</>
+            : 'Sales made while an event is on are saved under its name, with how the customer paid. Owner PIN needed.'}
+        </div>
+        <input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={e => setPin(e.target.value)} placeholder="Owner PIN" aria-label="Owner PIN"
+          style={{ ...fieldInputStyle, width: '100%', marginBottom: 10 }} />
+        {!activeEvent && (
+          <input value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Event name, e.g. Pet Expo 2026" aria-label="Event name"
+            style={{ ...fieldInputStyle, width: '100%', marginBottom: 10 }} />
+        )}
+        {error && <div style={{ color: '#f87171', fontSize: 12, marginBottom: 10 }}>{error}</div>}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" onClick={onClose} style={{ ...submitBtnStyle, background: 'transparent', border: '1px solid rgba(245,242,235,.25)', color: 'var(--cream)', flex: 1 }}>Cancel</button>
+          <button type="button" disabled={busy || !pin || (!activeEvent && !name.trim())} onClick={() => go(activeEvent ? '' : name.trim())} style={{ ...submitBtnStyle, flex: 1.4 }}>
+            {busy ? 'Please wait…' : activeEvent ? 'End event' : 'Start event'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

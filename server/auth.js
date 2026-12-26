@@ -149,6 +149,27 @@ module.exports = function(db) {
     res.json({ token, expires_at: expiresAt, role });
   }
 
+  // Owner-PIN check for actions on the public POS screen (e.g. setting the event name).
+  // Shares the wrong-PIN counters and lock-outs with login, so the POS cannot be used to guess the PIN.
+  function checkMasterPin(req, pin) {
+    const now = Date.now();
+    if (now < globalLockedUntil) return { status: 429, error: 'Too many incorrect PIN attempts. Try again later.' };
+    const ip = clientIp(req);
+    const attempt = failedAttempts.get(ip);
+    if (attempt?.lockedUntil && now < attempt.lockedUntil) return { status: 429, error: 'Too many incorrect attempts. Try again in a few minutes.' };
+    const correctPin = process.env.APP_PIN;
+    if (!correctPin) return { status: 500, error: 'APP_PIN is not set on the server yet.' };
+    if (pinMatches(pin, correctPin)) { failedAttempts.delete(ip); return { ok: true }; }
+    globalFails = globalFails.filter(t => now - t < GLOBAL_WINDOW_MS);
+    globalFails.push(now);
+    if (globalFails.length >= GLOBAL_MAX_FAILS) { globalLockedUntil = now + LOCKOUT_MS; globalFails = []; }
+    const prev = failedAttempts.get(ip) || { count: 0 };
+    prev.count += 1;
+    if (prev.count >= MAX_ATTEMPTS) failedAttempts.set(ip, { count: 0, lockedUntil: now + LOCKOUT_MS });
+    else failedAttempts.set(ip, prev);
+    return { status: 401, error: 'Incorrect PIN.' };
+  }
+
   function requireAuth(req, res, next) {
     const header = req.headers['authorization'] || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -223,5 +244,5 @@ module.exports = function(db) {
     res.json({ ok: true });
   }
 
-  return { login, requireAuth, masterOnly, me, logout, listRoles, setRolePin, clearRolePin };
+  return { login, checkMasterPin, requireAuth, masterOnly, me, logout, listRoles, setRolePin, clearRolePin };
 };

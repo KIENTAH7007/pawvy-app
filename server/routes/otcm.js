@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { fromLines, xlsxBand } = require('../lib/brand');
 const archiver = require('archiver');
 const { soaAllocation, r2 } = require('../lib/soaAllocation');
 const ExcelJS = require('exceljs');
@@ -201,8 +202,8 @@ module.exports = function(db) {
       const name = `Pawvy Monthly Sales Pack ${p.month} ${p.market}`;
       if (req.params.fmt === 'pdf') {
         const buf = await buildPdf({
-          title: 'MONTHLY SALES PACK', subtitle: `${monthName(p.month)} - ${p.market} (${c})`, landscape: true,
-          meta: [`Printed ${dText(localDateStr())}`], footer: 'Pawvy - Monthly Sales Pack',
+          title: 'MONTHLY SALES PACK', dateLabel: dText(localDateStr()), from: fromLines('Pawvy Limited Partnership'), subtitle: `${monthName(p.month)} - ${p.market} (${c})`, landscape: true,
+          meta: [], footer: 'Pawvy - Monthly Sales Pack',
           blocks: [
             { type: 'kv', rows: [
               ['Opening unpaid', fm(p.opening)], ['Issued in the month', fm(p.issued_total)],
@@ -230,7 +231,8 @@ module.exports = function(db) {
       const ws = wb.addWorksheet('Summary');
       ws.columns = [{ width: 34 }, { width: 18 }];
       const put = (vals, o = {}) => { const r = ws.addRow(vals); r.font = { name: 'Arial', size: 10, ...o }; return r; };
-      put([`Monthly Sales Pack - ${monthName(p.month)} - ${p.market} (${c})`], { bold: true, size: 13 });
+      put([]); put([]);
+      xlsxBand(ws, 1, `Pawvy Limited Partnership - Monthly Sales Pack`, `${monthName(p.month)} - ${p.market} (${c})`, 2);
       put([]);
       const r1 = put(['Opening unpaid', p.opening]).number;
       const r2_ = put(['Issued in the month', { formula: `SUM('A Issued'!E2:E${p.issued.length + 1})`, result: p.issued_total }]).number;

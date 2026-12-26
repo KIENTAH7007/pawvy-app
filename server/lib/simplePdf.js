@@ -19,7 +19,14 @@ function clean(v) {
     .replace(/[^\x20-\x7E\u00A0-\u00FF\u2013\u2014\u00B7\u2022]/g, '?');
 }
 
-function buildPdf({ title, subtitle, meta = [], blocks = [], landscape = false, footer = '' }) {
+const fs = require('fs');
+const path = require('path');
+const NAVY = '#14213d', ORANGE = '#f36f4a';
+let LOGO = null;
+try { LOGO = fs.readFileSync(path.join(__dirname, '..', 'assets', 'pawvy-logo.png')); } catch { /* header still prints without the logo */ }
+
+// Same look as the invoice: navy band with the logo, title and date, the From block, an orange bar at the foot.
+function buildPdf({ title, dateLabel = '', from = [], subtitle, meta = [], blocks = [], landscape = false, footer = '' }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', layout: landscape ? 'landscape' : 'portrait', margin: 40, bufferPages: true });
     const chunks = [];
@@ -28,19 +35,31 @@ function buildPdf({ title, subtitle, meta = [], blocks = [], landscape = false, 
     doc.on('error', reject);
 
     const left = doc.page.margins.left;
-    const width = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-    const bottom = () => doc.page.height - doc.page.margins.bottom - 18;
+    const pageW = doc.page.width;
+    const width = pageW - doc.page.margins.left - doc.page.margins.right;
+    const bottom = () => doc.page.height - doc.page.margins.bottom - 24;
 
-    // Header
-    doc.font('Helvetica-Bold').fontSize(18).fillColor(INK).text(clean(title), left, 40, { width: width * 0.6 });
-    if (subtitle) doc.font('Helvetica').fontSize(10).fillColor(MUTED).text(clean(subtitle), left, doc.y + 1, { width: width * 0.6 });
-    const headerBottom = doc.y;
-    if (meta.length) {
-      doc.font('Helvetica').fontSize(9).fillColor(MUTED);
-      doc.text(meta.map(clean).join('\n'), left + width * 0.6, 40, { width: width * 0.4, align: 'right' });
-    }
-    const lineY = Math.max(headerBottom, doc.y) + 8;
-    doc.moveTo(left, lineY).lineTo(left + width, lineY).lineWidth(1.5).strokeColor(INK).stroke();
+    // Navy band
+    doc.rect(0, 0, pageW, 78).fill(NAVY);
+    if (LOGO) { try { doc.image(LOGO, left, 12, { height: 54 }); } catch { /* skip logo */ } }
+    doc.font('Helvetica-Bold').fontSize(17).fillColor('#ffffff').text(clean(title), left + width * 0.35, 20, { width: width * 0.65, align: 'right', characterSpacing: 0.8 });
+    if (dateLabel) doc.font('Helvetica-Bold').fontSize(10.5).fillColor(ORANGE).text(clean(dateLabel), left + width * 0.35, 46, { width: width * 0.65, align: 'right' });
+
+    // From block (left) and document details (right)
+    let y0 = 94;
+    doc.font('Helvetica').fontSize(7.5).fillColor('#888888').text('FROM', left, y0, { characterSpacing: 0.8 });
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor(NAVY);
+    const fromList = from.map(clean);
+    let yy = y0 + 11;
+    fromList.forEach((l, i) => {
+      doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(i === 0 ? 10 : 8.5).fillColor(i === 0 ? NAVY : '#333333').text(l, left, yy, { width: width * 0.5, lineBreak: false });
+      yy += i === 0 ? 13 : 11;
+    });
+    let ry = y0;
+    if (subtitle) { doc.font('Helvetica-Bold').fontSize(10.5).fillColor(NAVY).text(clean(subtitle), left + width * 0.5, ry, { width: width * 0.5, align: 'right' }); ry = doc.y + 3; }
+    if (meta.length) { doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(meta.map(clean).join('\n'), left + width * 0.5, ry, { width: width * 0.5, align: 'right' }); ry = doc.y; }
+    const lineY = Math.max(yy, ry) + 8;
+    doc.moveTo(left, lineY).lineTo(left + width, lineY).lineWidth(1.5).strokeColor('#f0f2f5').stroke();
     doc.y = lineY + 12;
 
     const ensure = (h) => { if (doc.y + h > bottom()) { doc.addPage(); doc.y = 40; return true; } return false; };
@@ -120,15 +139,16 @@ function buildPdf({ title, subtitle, meta = [], blocks = [], landscape = false, 
       }
     }
 
-    // Page numbers
+    // Footer on every page: footer text, page number, orange bar
     const range = doc.bufferedPageRange();
     for (let i = 0; i < range.count; i++) {
       doc.switchToPage(range.start + i);
-      doc.font('Helvetica').fontSize(8).fillColor(MUTED);
-      const fy = doc.page.height - 34;
       doc.page.margins.bottom = 0;   // allow drawing in the bottom margin without adding a page
-      doc.text(clean(footer), left, fy, { width: width * 0.8, align: 'left', lineBreak: false });
-      doc.text(`Page ${i + 1} of ${range.count}`, left, fy, { width, align: 'right', lineBreak: false });
+      const ph = doc.page.height;
+      doc.font('Helvetica').fontSize(8).fillColor(MUTED);
+      doc.text(clean(footer), left, ph - 36, { width: width * 0.8, align: 'left', lineBreak: false });
+      doc.text(`Page ${i + 1} of ${range.count}`, left, ph - 36, { width, align: 'right', lineBreak: false });
+      doc.rect(0, ph - 10, pageW, 10).fill(ORANGE);
     }
     doc.end();
   });

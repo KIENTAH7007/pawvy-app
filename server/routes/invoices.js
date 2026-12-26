@@ -479,14 +479,15 @@ module.exports = function(db) {
         proofId = await saveAttachment(db, { dataUrl: req.body.proof.data_url, filename: req.body.proof.filename });
       }
 
+      const seenInBank = req.body.bank_ticked === true || req.body.bank_ticked === 1 || req.body.bank_ticked === '1';
       const groupId = crypto.randomBytes(6).toString('hex');
       const paidDate = paidAt.slice(0, 10);
       db.run('BEGIN');
       try {
         rows.forEach(r => db.run(
-          `INSERT INTO payments (group_id, invoice_id, soa_id, paid_at, amount, currency, method, reference, note, proof_attachment_id)
-           VALUES (?,?,?,?,?,?,?,?,?,?)`,
-          [groupId, r.invoiceId, r.soaId, paidAt, r.amount, r.currency || 'SGD', method, reference, note, proofId]));
+          `INSERT INTO payments (group_id, invoice_id, soa_id, paid_at, amount, currency, method, reference, note, proof_attachment_id, bank_ticked, bank_ticked_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [groupId, r.invoiceId, r.soaId, paidAt, r.amount, r.currency || 'SGD', method, reference, note, proofId, seenInBank ? 1 : 0, seenInBank ? new Date().toISOString() : null]));
         markPaid.forEach(id => db.run("UPDATE invoices SET status='Paid', paid_date=? WHERE id=?", [paidDate, id]));
         db.run('COMMIT');
       } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
