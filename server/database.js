@@ -1470,6 +1470,22 @@ function createSchema() {
     }
   } catch(e) { console.error('⚠️  Hougang/Mega qty swap check failed:', e.message); }
 
+  // GiGwi website categories (Dec 2026): which website "Shop by category" card a product
+  // sits in. NULL web_category = never set; '' = deliberately not shown in categories.
+  try { db.run("ALTER TABLE products ADD COLUMN web_category TEXT"); } catch(e) {}
+  try { db.run("ALTER TABLE products ADD COLUMN web_card TEXT"); } catch(e) {}
+  try { db.run("ALTER TABLE products ADD COLUMN web_label TEXT"); } catch(e) {}
+  try { db.run("ALTER TABLE products ADD COLUMN web_featured INTEGER NOT NULL DEFAULT 0"); } catch(e) {}
+  try {
+    db.run("CREATE TABLE IF NOT EXISTS one_time_migrations (migration_key TEXT PRIMARY KEY, applied_at DATETIME DEFAULT CURRENT_TIMESTAMP)");
+    const KEY = 'gigwi_web_cards_backfill_2026_12';
+    const done = db.exec(`SELECT 1 FROM one_time_migrations WHERE migration_key = '${KEY}'`);
+    if (!done.length || !done[0].values.length) {
+      require('./lib/gigwiWebCards').runBackfill({ query, run });
+      db.run(`INSERT INTO one_time_migrations (migration_key) VALUES ('${KEY}')`);
+    }
+  } catch(e) { console.error('⚠️  GiGwi website cards fill failed:', e.message); }
+
   console.log('✅ Schema ready');
 }
 

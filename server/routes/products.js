@@ -6,6 +6,7 @@ const { withEffectivePrice } = require('../lib/pricing');
 const { uploadBuffer, getObjectStream, decodeDataUrl, buildImageKey, deleteObject } = require('../lib/bucket');
 const { NEED_TAGS } = require('../lib/needTags');
 const { compressPhoto } = require('../lib/productPhoto');
+const { WEB_CATEGORIES } = require('../lib/gigwiWebCards');
 
 const MAX_EXTRA_IMAGES = 5;   // + the main photo = 6 per SKU
 
@@ -400,6 +401,24 @@ module.exports = function(db) {
 
     const { need_tags, best_for, is_pawvy_pick } = req.body;
 
+    // GiGwi website card fields (optional; only touched when sent). Validated up front so a
+    // bad value never leaves the product half-saved.
+    const { web_category, web_card, web_label, web_featured } = req.body;
+    const webSent = web_category !== undefined;
+    let webCat = null, webCard = null, webLabel = null;
+    if (webSent) {
+      webCat = String(web_category || '').trim().toLowerCase();
+      if (webCat !== '' && !WEB_CATEGORIES.includes(webCat)) {
+        return res.status(400).json({ error: `Unknown website category. Choose one of: ${WEB_CATEGORIES.join(', ')}.` });
+      }
+      webCard = String(web_card || '').trim();
+      webLabel = String(web_label || '').trim();
+      if (webCat !== '' && !webCard) {
+        return res.status(400).json({ error: 'Give this product a card name for the website category page.' });
+      }
+      if (webCat === '') { webCard = ''; webLabel = ''; }
+    }
+
     let tagsArray = [];
     if (need_tags !== undefined) {
       if (!Array.isArray(need_tags)) {
@@ -429,6 +448,20 @@ module.exports = function(db) {
       is_pawvy_pick !== undefined ? (is_pawvy_pick ? 1 : 0) : db.queryOne('SELECT is_pawvy_pick FROM products WHERE id = ?', [req.params.id]).is_pawvy_pick,
       req.params.id
     ]);
+
+    if (webSent) {
+      db.run('UPDATE products SET web_category = ?, web_card = ?, web_label = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [webCat, webCard, webLabel, req.params.id]);
+      // "Featured" belongs to the whole card, so it is kept the same on every size in it.
+      const feat = web_featured ? 1 : 0;
+      if (webCat !== '') {
+        const me = db.queryOne('SELECT brand_id FROM products WHERE id = ?', [req.params.id]);
+        db.run('UPDATE products SET web_featured = ? WHERE brand_id = ? AND web_category = ? AND web_card = ?',
+          [feat, me.brand_id, webCat, webCard]);
+      } else {
+        db.run('UPDATE products SET web_featured = 0 WHERE id = ?', [req.params.id]);
+      }
+    }
 
     const updated = db.queryOne(`
       SELECT p.*, b.name AS brand_name, b.color AS brand_color

@@ -73,6 +73,7 @@ module.exports = function(db) {
     let sql = `
       SELECT
         p.id, p.item_series, p.variation, p.image_url, p.description, p.need_tags, p.best_for,
+        p.web_category, p.web_card, p.web_label, p.web_featured,
         p.price_rrp_sg, p.discount_pct, p.discount_start, p.discount_end, p.is_new, p.new_until,
         b.id AS brand_id, b.name AS brand_name, b.color AS brand_color,
         COALESCE(mega.qty, 0)    AS mega_qty,
@@ -165,6 +166,7 @@ module.exports = function(db) {
     const row = db.queryOne(`
       SELECT
         p.id, p.item_series, p.variation, p.image_url, p.description, p.need_tags, p.best_for,
+        p.web_category, p.web_card, p.web_label, p.web_featured,
         p.price_rrp_sg, p.discount_pct, p.discount_start, p.discount_end, p.is_new, p.new_until,
         b.id AS brand_id, b.name AS brand_name, b.color AS brand_color,
         COALESCE(mega.qty, 0)    AS mega_qty,

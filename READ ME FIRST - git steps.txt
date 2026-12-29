@@ -1,11 +1,25 @@
-Part 3g - Record payment: methods are now PayNow, GIRO, Bank transfer, Cash, Card, Stripe (Cheque removed)
+GiGwi website categories, set inside the Pawvy App (Products & Pricing > Shop Settings)
 
-Old payments recorded as Cheque keep showing as Cheque everywhere (history is untouched).
-GIRO also appears in the OTCM Payments CSV and the payment history like any other method.
+What it does:
+  - Shop Settings now has a "GIGWI WEBSITE PAGE" section, shown for GiGwi products only:
+    Category (Ball, Chew, Plush, Enrichment, Cat or "Not shown in categories"), Card (pick an
+    existing card or "New card..."), Size label (the option in the pop-up) and Featured.
+  - The first time the app starts, it fills these in for your existing GiGwi SKUs from the list the
+    website used until now (matched by the 4-digit code at the start of the item series). It runs
+    once only and never overwrites what you set by hand afterwards. The server log shows a line
+    "GiGwi website cards: filled N of 108 SKUs" and names any code it could not find a product for.
+  - Other brands: nothing changes.
+  - The website needs its own update (separate zip) to use these settings. Until then the website
+    keeps working exactly as today. Deploy this app zip FIRST.
 
 Changed files (complete files):
-  server/routes/invoices.js
-  client/src/components/PaymentModals.jsx
+  server/database.js
+  server/routes/products.js
+  server/routes/shop.js
+  client/src/pages/Products.jsx
+New files:
+  server/lib/gigwiWebCards.js
+  server/data/gigwiWebMap.json
 
 HOW TO COPY (Windows). Unzip to a folder OUTSIDE the repo, then in cmd, inside pawvy-app-2 (repo root):
   xcopy "C:\path\to\unzipped\repo-files\*" . /E /Y
@@ -14,12 +28,15 @@ HOW TO COPY (Windows). Unzip to a folder OUTSIDE the repo, then in cmd, inside p
 1. Staging
   git checkout staging
   git pull
-  git status          <- should list ONLY the 2 files above as modified
+  git status          <- should list ONLY the 4 changed files above (plus the 2 new files as untracked)
   git add -A
-  git commit -m "Payment methods: GIRO instead of Cheque"
+  git commit -m "GiGwi website categories in Shop Settings"
   git push origin staging
 
-2. Merge to main (after staging looks right)
+2. Check on staging: open Products & Pricing, search a GiGwi product, click Shop. The GiGwi website page
+   section should show its category and card already filled in.
+
+3. Merge to main (after staging looks right)
   git checkout main
   git pull
   git merge staging

@@ -22,6 +22,13 @@ const MARKET_FIELDS = {
   ],
 };
 
+// GiGwi website "Shop by category" tabs (see server/lib/gigwiWebCards.js).
+const WEB_CATEGORY_OPTIONS = [
+  { value: 'ball', label: 'Ball' }, { value: 'chew', label: 'Chew' }, { value: 'plush', label: 'Plush' },
+  { value: 'enrichment', label: 'Enrichment' }, { value: 'cat', label: 'Cat' },
+];
+const NEW_CARD = '__new__';
+
 const BRAND_COLORS = [
   '#f36f4a','#378ADD','#639922','#BA7517','#7F77DD','#1D9E75',
   '#E0445A','#F7B731','#20BF6B','#2D98DA','#8854D0','#A55EEA',
@@ -47,6 +54,7 @@ export default function Products() {
   const [merchForm, setMerchForm] = useState({});
   const [merchError, setMerchError] = useState('');
   const [merchSaving, setMerchSaving] = useState(false);
+  const [webCards, setWebCards] = useState([]);   // every GiGwi product's {web_category, web_card}, archived included
   const [waitlistCounts, setWaitlistCounts] = useState({});
   const [waitlistModal, setWaitlistModal] = useState(null); // the product row, or null
   const [waitlistEntries, setWaitlistEntries] = useState([]);
@@ -419,8 +427,19 @@ export default function Products() {
                               need_tags: Array.isArray(p.need_tags) ? p.need_tags : [],
                               best_for: p.best_for || '',
                               is_pawvy_pick: !!p.is_pawvy_pick,
+                              isGigwi: String(p.brand_name || '').toLowerCase() === 'gigwi',
+                              web_category: p.web_category || '',
+                              web_card: p.web_card || '',
+                              web_card_mode: p.web_card ? 'existing' : 'existing',
+                              web_label: p.web_label || '',
+                              web_featured: !!p.web_featured,
                             });
                             setMerchError('');
+                            setWebCards([]);
+                            if (String(p.brand_name || '').toLowerCase() === 'gigwi') {
+                              // Full list incl. archived, so a card whose sizes are all archived is still offered.
+                              productsApi.getAll({ brand_id: p.brand_id }).then(list => setWebCards(list.map(x => ({ id: x.id, web_category: x.web_category || '', web_card: x.web_card || '' })))).catch(() => {});
+                            }
                             setModal('merch');
                           }}>
                             {/* Same live-state-becomes-the-label pattern as the Badge
@@ -795,6 +814,47 @@ export default function Products() {
             </label>
           </div>
 
+          {merchForm.isGigwi && (() => {
+            // Cards already in the chosen category (other products only), for the "same card" dropdown.
+            const existingCards = [...new Set(webCards.filter(c => c.id !== merchForm.id && c.web_category === merchForm.web_category && c.web_card).map(c => c.web_card))]
+              .sort((a, b) => a.localeCompare(b));
+            const inList = existingCards.includes(merchForm.web_card);
+            const mode = merchForm.web_card_mode === NEW_CARD || (merchForm.web_card && !inList) ? NEW_CARD : (merchForm.web_card || '');
+            const shown = merchForm.web_category !== '';
+            return (
+              <div>
+                <div style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:13,letterSpacing:1,color:'var(--orange)',paddingBottom:8,marginBottom:10,borderBottom:'1px solid var(--border)'}}>GIGWI WEBSITE PAGE</div>
+                <div style={{fontSize:11.5,color:'var(--cream-60)',marginBottom:10}}>Where this product sits under Shop by category on pawvy.co. Archive the product and it leaves its card automatically.</div>
+                <div style={{display:'flex',flexDirection:'column',gap:12}}>
+                  <Select label="Category" value={merchForm.web_category} onChange={e=>setMerchForm(f=>({...f, web_category:e.target.value, web_card:'', web_card_mode:'existing'}))}>
+                    <option value="">Not shown in categories</option>
+                    {WEB_CATEGORY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </Select>
+                  {shown && (
+                    <>
+                      <Select label="Card (sizes of the same toy share one card)" value={mode} onChange={e=>{
+                        const v = e.target.value;
+                        setMerchForm(f => v === NEW_CARD ? ({...f, web_card:'', web_card_mode:NEW_CARD}) : ({...f, web_card:v, web_card_mode:'existing'}));
+                      }}>
+                        <option value="">— Choose a card —</option>
+                        {existingCards.map(n => <option key={n} value={n}>{n}</option>)}
+                        <option value={NEW_CARD}>＋ New card…</option>
+                      </Select>
+                      {mode === NEW_CARD && (
+                        <Input label="New card name (what shoppers see)" placeholder="e.g. Neon Glow Ball" value={merchForm.web_card || ''} onChange={e=>setMerchForm(f=>({...f, web_card:e.target.value, web_card_mode:NEW_CARD}))} />
+                      )}
+                      <Input label="Size label (the option in the pop-up). Leave empty if this card has only one product" placeholder="e.g. M - 2pcs" value={merchForm.web_label || ''} onChange={e=>setMerchForm(f=>({...f, web_label:e.target.value}))} />
+                      <label style={{display:'flex',alignItems:'center',gap:10,cursor:'pointer'}}>
+                        <input type="checkbox" checked={!!merchForm.web_featured} onChange={e=>setMerchForm(f=>({...f, web_featured:e.target.checked}))} style={{width:16,height:16,accentColor:'var(--orange)',cursor:'pointer'}} />
+                        <span style={{fontSize:13,color:'var(--cream)'}}>Featured card (shown first in its category). Applies to the whole card</span>
+                      </label>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           {merchError && <div style={{color:'#f87171',fontSize:12.5}}>{merchError}</div>}
 
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
@@ -806,6 +866,13 @@ export default function Products() {
                   need_tags: merchForm.need_tags || [],
                   best_for: merchForm.best_for || null,
                   is_pawvy_pick: !!merchForm.is_pawvy_pick,
+                  // Only GiGwi products carry the website-card fields; everything else is sent exactly as before.
+                  ...(merchForm.isGigwi ? {
+                    web_category: merchForm.web_category || '',
+                    web_card: merchForm.web_card || '',
+                    web_label: merchForm.web_label || '',
+                    web_featured: !!merchForm.web_featured,
+                  } : {}),
                 });
                 await load();
                 setModal(null);

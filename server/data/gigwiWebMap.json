@@ -1,0 +1,758 @@
+[
+ {
+  "prefix": "3019",
+  "category": "ball",
+  "card": "Neon Glow Ball",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "4162",
+  "category": "ball",
+  "card": "Orange Tennis Ball",
+  "label": "S (D - 4.8CM)",
+  "featured": true
+ },
+ {
+  "prefix": "4165",
+  "category": "ball",
+  "card": "Orange Tennis Ball",
+  "label": "M (D - 6.4CM)",
+  "featured": true
+ },
+ {
+  "prefix": "4163",
+  "category": "ball",
+  "card": "Pineapple Tennis Ball",
+  "label": "S (D - 4.8CM)",
+  "featured": true
+ },
+ {
+  "prefix": "4166",
+  "category": "ball",
+  "card": "Pineapple Tennis Ball",
+  "label": "M (D - 6.4CM)",
+  "featured": true
+ },
+ {
+  "prefix": "4167",
+  "category": "ball",
+  "card": "Mangosteen Tennis Ball",
+  "label": "M (D - 6.4CM)",
+  "featured": true
+ },
+ {
+  "prefix": "4175",
+  "category": "ball",
+  "card": "Pop-pals Extra Durable",
+  "label": "M (D - 6.4CM)",
+  "featured": false
+ },
+ {
+  "prefix": "8516",
+  "category": "ball",
+  "card": "Pop-pals Extra Durable",
+  "label": "L (D - 7.6CM)",
+  "featured": false
+ },
+ {
+  "prefix": "6118",
+  "category": "ball",
+  "card": "Tennis Ball Originals",
+  "label": "XS (D - 4.0CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6119",
+  "category": "ball",
+  "card": "Tennis Ball Originals",
+  "label": "S (D - 4.8CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6120",
+  "category": "ball",
+  "card": "Tennis Ball Originals",
+  "label": "M (D - 6.4CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6290",
+  "category": "ball",
+  "card": "Tennis Ball Originals",
+  "label": "L (D - 8.0CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6193",
+  "category": "ball",
+  "card": "Red/Purple Signature Ball",
+  "label": "S (D - 5.0CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6296",
+  "category": "ball",
+  "card": "Red/Purple Signature Ball",
+  "label": "M (D - 6.4CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6298",
+  "category": "ball",
+  "card": "Red/Purple Signature Ball",
+  "label": "L (D - 7.8CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6195",
+  "category": "ball",
+  "card": "Blue/Purple Signature Ball",
+  "label": "L (D - 7.8CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6295",
+  "category": "ball",
+  "card": "Blue/Purple Signature Ball",
+  "label": "S (D - 5.0CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6297",
+  "category": "ball",
+  "card": "Blue/Purple Signature Ball",
+  "label": "M (D - 6.4CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6294",
+  "category": "ball",
+  "card": "Blue/Orange Signature Ball",
+  "label": "S (D - 5.0CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6299",
+  "category": "ball",
+  "card": "Blue/Orange Signature Ball",
+  "label": "L (D - 7.8CM)",
+  "featured": true
+ },
+ {
+  "prefix": "6409",
+  "category": "ball",
+  "card": "Signature Ball Combo Set",
+  "label": "S - 3pcs",
+  "featured": true
+ },
+ {
+  "prefix": "6410",
+  "category": "ball",
+  "card": "Signature Ball Combo Set",
+  "label": "M - 2pcs",
+  "featured": true
+ },
+ {
+  "prefix": "6411",
+  "category": "ball",
+  "card": "Signature Ball Combo Set",
+  "label": "L - 2pcs",
+  "featured": true
+ },
+ {
+  "prefix": "8467",
+  "category": "ball",
+  "card": "Whistling Ball",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8493",
+  "category": "ball",
+  "card": "Jumball Basketball",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "9131",
+  "category": "ball",
+  "card": "Fox with Spiky Ball",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "4257",
+  "category": "chew",
+  "card": "Squeaker Corn with Rope",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6188",
+  "category": "chew",
+  "card": "Extra Durable Johnny Stick",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6190",
+  "category": "chew",
+  "card": "Blue/Orange Johnny Stick",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6191",
+  "category": "chew",
+  "card": "Blue/Purple Johnny Stick",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6702",
+  "category": "chew",
+  "card": "Blue/Purple Cat",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6703",
+  "category": "chew",
+  "card": "Pink/Purple Fox",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6708",
+  "category": "chew",
+  "card": "Blue/Purple Bear",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6710",
+  "category": "chew",
+  "card": "Blue/Purple Hippo",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6711",
+  "category": "chew",
+  "card": "Pink/Purple Hippo",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6983",
+  "category": "chew",
+  "card": "Green Alligator",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6984",
+  "category": "chew",
+  "card": "Yellow Dino",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8455",
+  "category": "chew",
+  "card": "Wooden Antler",
+  "label": "XS (L - 10.0CM)",
+  "featured": true
+ },
+ {
+  "prefix": "8456",
+  "category": "chew",
+  "card": "Wooden Antler",
+  "label": "S (L - 14.0CM)",
+  "featured": true
+ },
+ {
+  "prefix": "8457",
+  "category": "chew",
+  "card": "Wooden Antler",
+  "label": "M (L - 19.0CM)",
+  "featured": true
+ },
+ {
+  "prefix": "8477",
+  "category": "chew",
+  "card": "Wooden Antler",
+  "label": "L (L - 22.8CM)",
+  "featured": true
+ },
+ {
+  "prefix": "8474",
+  "category": "chew",
+  "card": "Blue Raccoon with Rope",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8486",
+  "category": "chew",
+  "card": "S-Bone",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8491",
+  "category": "chew",
+  "card": "Multi-sounds Bone",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8513",
+  "category": "chew",
+  "card": "Toothbrush Stick",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "4108",
+  "category": "plush",
+  "card": "Dinosaur with Backpack",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "4110",
+  "category": "plush",
+  "card": "Fox with Backpack",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "4172",
+  "category": "plush",
+  "card": "Elephant with Squeaker",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "4177",
+  "category": "plush",
+  "card": "Bell Pepper with Crinkle Paper",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "4263",
+  "category": "plush",
+  "card": "Dinosaur with Squeaker",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6075",
+  "category": "plush",
+  "card": "Raccoon with Sponge Squeaker",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6134",
+  "category": "plush",
+  "card": "Embroidery Owl",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6136",
+  "category": "plush",
+  "card": "Embroidery Lion",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6222",
+  "category": "plush",
+  "card": "Dog with Refillable Squeaker",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6227",
+  "category": "plush",
+  "card": "Elephant with Refillable Squeaker",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6285",
+  "category": "plush",
+  "card": "Elephant with Ropey Hand",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6529",
+  "category": "plush",
+  "card": "Crunchy Neck Dog",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6531",
+  "category": "plush",
+  "card": "Crunchy Neck Rabbit",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6625",
+  "category": "plush",
+  "card": "Crunchy Neck Duck",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6757",
+  "category": "plush",
+  "card": "Elephant with Crinkle Paper",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6796",
+  "category": "plush",
+  "card": "Wiry Plushy Monkey",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6797",
+  "category": "plush",
+  "card": "Wiry Plushy Elephant",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6798",
+  "category": "plush",
+  "card": "Wiry Plushy Squirrel",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6808",
+  "category": "plush",
+  "card": "Pig with Bungee Cord",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6809",
+  "category": "plush",
+  "card": "Rabbit with Bungee Cord",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6810",
+  "category": "plush",
+  "card": "Monkey with Bungee Cord",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6969",
+  "category": "plush",
+  "card": "Strawberry Rabbit",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6970",
+  "category": "plush",
+  "card": "Avocado Frog",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6971",
+  "category": "plush",
+  "card": "Pineapple Dog",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8008",
+  "category": "plush",
+  "card": "Blue Rabbit with TPR Body",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8009",
+  "category": "plush",
+  "card": "Pink Monkey with TPR Body",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8128",
+  "category": "plush",
+  "card": "Egg Wobble Duck",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8130",
+  "category": "plush",
+  "card": "Egg Wobble Cock",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8132",
+  "category": "plush",
+  "card": "Egg Wobble Dino",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8377",
+  "category": "plush",
+  "card": "Raccoon with Crinkle Paper",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8378",
+  "category": "plush",
+  "card": "Lion with Crinkle Paper",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8461",
+  "category": "plush",
+  "card": "Fox with Full Body Squeaker",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8462",
+  "category": "plush",
+  "card": "Crocodile with Full Body Squeaker",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8463",
+  "category": "plush",
+  "card": "Lion with Full Body Squeaker",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8534",
+  "category": "plush",
+  "card": "X-Mas Exclusive Reindeer",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8564",
+  "category": "plush",
+  "card": "Elephant with TPR Ring",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "4109",
+  "category": "plush",
+  "card": "Koala with Backpack",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "4425",
+  "category": "plush",
+  "card": "Elephant with Rope Tail",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "4426",
+  "category": "plush",
+  "card": "Crocodile with Rope Tail",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "4464",
+  "category": "plush",
+  "card": "Giraffe with No Stuffing",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6073",
+  "category": "plush",
+  "card": "Skunk with Sponge Squeaker",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6862",
+  "category": "plush",
+  "card": "Lion Cloth",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "9134",
+  "category": "plush",
+  "card": "Fox with Crinkle Paper",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "9135",
+  "category": "plush",
+  "card": "Frog with Crinkle Paper",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6963",
+  "category": "enrichment",
+  "card": "Hamburger & French Fries",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6964",
+  "category": "enrichment",
+  "card": "Hot Dog & Root Beer",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6965",
+  "category": "enrichment",
+  "card": "Pizza & Ice Cream",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "6966",
+  "category": "enrichment",
+  "card": "Chicken Snack Bag",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "6968",
+  "category": "enrichment",
+  "card": "Beef Snack Bag",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "8480",
+  "category": "enrichment",
+  "card": "Wild Hunter Dragon",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8482",
+  "category": "enrichment",
+  "card": "Wild Hunter Crocodile",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8489",
+  "category": "enrichment",
+  "card": "Size M Red Bulb",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8508",
+  "category": "enrichment",
+  "card": "Size S Blue Bulb",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8509",
+  "category": "enrichment",
+  "card": "Size L Purple Bulb",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "8562",
+  "category": "enrichment",
+  "card": "Hide N' Seek Fast Food Bag",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "9127",
+  "category": "enrichment",
+  "card": "Wild Hunter Green Monster",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "7185",
+  "category": "cat",
+  "card": "Cat Wand with Silvervine",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "7415",
+  "category": "cat",
+  "card": "Bee with Beehive",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "7416",
+  "category": "cat",
+  "card": "Caterpillar with Apple",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "7456",
+  "category": "cat",
+  "card": "Caterpillar with Catnip",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "7470",
+  "category": "cat",
+  "card": "Interactive Vibrating Bee",
+  "label": "",
+  "featured": true
+ },
+ {
+  "prefix": "7471",
+  "category": "cat",
+  "card": "Flamingo Finger Teaser",
+  "label": "",
+  "featured": false
+ },
+ {
+  "prefix": "7527",
+  "category": "cat",
+  "card": "Leatherette Duck with Silvervine",
+  "label": "",
+  "featured": true
+ }
+]
