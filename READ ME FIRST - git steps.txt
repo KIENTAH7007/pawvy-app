@@ -1,25 +1,22 @@
-Part 3f - Product photos: more white space around the product (pawvy-app)
+Part 3g - Record payment: methods are now PayNow, GIRO, Bank transfer, Cash, Card, Stripe (Cheque removed)
 
-Product photos on the website had only a 4% white margin, which looked cramped for tall pack shots.
-The margin is now 10% on each edge (see "before and after" picture). Applies to all products on the website.
-(To tweak later: MARGIN in server/lib/imageTrim.js. 0.10 = 10%.)
+Old payments recorded as Cheque keep showing as Cheque everywhere (history is untouched).
+GIRO also appears in the OTCM Payments CSV and the payment history like any other method.
 
 Changed files (complete files):
-  server/lib/imageTrim.js
-  server/routes/uploads.js   (saved copies now go to derived/trim2-..., so old tight copies are not reused)
-
-IMPORTANT: this goes together with the website patch of the same name (it changes the image URL so browsers load the new crops).
+  server/routes/invoices.js
+  client/src/components/PaymentModals.jsx
 
 HOW TO COPY (Windows). Unzip to a folder OUTSIDE the repo, then in cmd, inside pawvy-app-2 (repo root):
   xcopy "C:\path\to\unzipped\repo-files\*" . /E /Y
-(Do NOT copy the repo-files folder itself, and do not copy this text file or the picture.)
+(Do NOT copy the repo-files folder itself, and do not copy this text file.)
 
 1. Staging
   git checkout staging
   git pull
   git status          <- should list ONLY the 2 files above as modified
   git add -A
-  git commit -m "Product photos: 10% white margin"
+  git commit -m "Payment methods: GIRO instead of Cheque"
   git push origin staging
 
 2. Merge to main (after staging looks right)

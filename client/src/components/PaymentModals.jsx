@@ -4,7 +4,7 @@ import { Btn, Input, Modal } from './ui';
 import { money } from '../utils/pawvyPdf';
 import { localDateStr } from '../utils/dates';
 
-export const PAY_METHODS = ['PayNow', 'Bank transfer', 'Cash', 'Cheque', 'Card', 'Stripe'];
+export const PAY_METHODS = ['PayNow', 'GIRO', 'Bank transfer', 'Cash', 'Card', 'Stripe'];
 
 // 'YYYY-MM-DD HH:MM:SS' -> 'D/M/YYYY HH:MM:SS'
 export function fmtPaidAt(at) {

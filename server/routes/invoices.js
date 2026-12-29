@@ -5,7 +5,7 @@ const { saveAttachment, AttachmentError } = require('../lib/attachments');
 const { soaAllocation, r2 } = require('../lib/soaAllocation');
 
 // Payment methods offered in the Record payment pop-up (Dec 2026).
-const PAY_METHODS = ['PayNow', 'Bank transfer', 'Cash', 'Cheque', 'Card', 'Stripe'];
+const PAY_METHODS = ['PayNow', 'GIRO', 'Bank transfer', 'Cash', 'Card', 'Stripe'];
 // Latest recorded (not voided) payment of a document — for an SOA, the payments of the invoices inside it.
 const PAY_COLS = `,
   (SELECT p.method FROM payments p WHERE p.voided = 0 AND (p.invoice_id = i.id OR p.soa_id = i.id) ORDER BY p.id DESC LIMIT 1) AS pay_method,
