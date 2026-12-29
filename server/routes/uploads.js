@@ -28,13 +28,13 @@ module.exports = function() {
 
     // ?trim=1[&w=600|1000] — website product photos: border trimmed, square,
     // product bigger (see lib/imageTrim.js). Each result is saved in the
-    // bucket under derived/trim-<size>/<key> the first time it is asked for
+    // bucket under derived/trim2-<size>/<key> (trim2 = 10% margin, Dec 2026; the older trim-<size> copies are simply no longer used) the first time it is asked for
     // (the original is never touched), so every later request — from any
     // visitor, and after any deploy or restart — is just a file read.
     // Same immutable-URL caching reasoning as below applies, since the output
     // depends only on the (unique) key and size.
     if (wantTrim) {
-      const derivedKey = `derived/trim-${size}/${key.replace(/\.[^./]+$/, '')}.jpg`;
+      const derivedKey = `derived/trim2-${size}/${key.replace(/\.[^./]+$/, '')}.jpg`;
       try {
         const saved = await getObjectStream(derivedKey);
         res.setHeader('Content-Type', saved.ContentType || 'image/jpeg');

@@ -22,7 +22,7 @@ let sharp = null;
 try { sharp = require('sharp'); } catch { /* sharp optional: callers fall back to the original */ }
 
 const THRESHOLD = 18;      // same tolerance as the Best Sellers PDF
-const MARGIN = 0.04;       // 4% of the longest side, each edge
+const MARGIN = 0.10;       // 10% of the longest side, each edge (was 4%; KT Dec 2026: 4% looked cramped, wanted roughly 10-20% white around the product)
 const WORK_SIZE = 1600;    // px, longest side of the working copy
 const SIZES = { 600: 82, 1000: 85 };   // allowed output sizes -> JPEG quality
 const DEFAULT_SIZE = 1000;
