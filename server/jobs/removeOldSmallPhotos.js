@@ -10,16 +10,23 @@ const { listObjects, deleteObject } = require('../lib/bucket');
 // Runs after the server is already accepting requests (see server/index.js),
 // like the image migration. Safe to run on every start: once the folder is
 // empty it is a single quick listing and nothing else.
-const PREFIX = 'derived/trim-480/';
+//
+// Dec 2026 (per KT): the photo margin changed from 4% to 10%, so the copies saved under
+// derived/trim-600/ and derived/trim-1000/ are no longer used either (the website now asks for
+// the new derived/trim2-… copies). Those two old folders are removed the same way. The new
+// trim2-… copies do NOT start with any of the prefixes below, so they are never touched.
+const PREFIXES = ['derived/trim-480/', 'derived/trim-600/', 'derived/trim-1000/'];
 
 async function removeOldSmallPhotos() {
-  const objects = await listObjects(PREFIX);
   let deleted = 0, bytes = 0;
-  for (const o of objects) {
-    if (!o.key.startsWith(PREFIX)) continue; // belt and braces
-    try { await deleteObject(o.key); deleted++; bytes += o.size; } catch { /* try again next start */ }
+  for (const PREFIX of PREFIXES) {
+    const objects = await listObjects(PREFIX);
+    for (const o of objects) {
+      if (!o.key.startsWith(PREFIX)) continue; // belt and braces
+      try { await deleteObject(o.key); deleted++; bytes += o.size; } catch { /* try again next start */ }
+    }
   }
-  if (deleted) console.log(`🧹 Removed ${deleted} old 480px photo copies (${(bytes / 1048576).toFixed(1)} MB freed)`);
+  if (deleted) console.log(`🧹 Removed ${deleted} old generated photo copies (${(bytes / 1048576).toFixed(1)} MB freed)`);
   return { deleted, bytes };
 }
 

@@ -1,25 +1,13 @@
-GiGwi website categories, set inside the Pawvy App (Products & Pricing > Shop Settings)
+Tidy-up of the old product photo copies (4% margin set)
 
-What it does:
-  - Shop Settings now has a "GIGWI WEBSITE PAGE" section, shown for GiGwi products only:
-    Category (Ball, Chew, Plush, Enrichment, Cat or "Not shown in categories"), Card (pick an
-    existing card or "New card..."), Size label (the option in the pop-up) and Featured.
-  - The first time the app starts, it fills these in for your existing GiGwi SKUs from the list the
-    website used until now (matched by the 4-digit code at the start of the item series). It runs
-    once only and never overwrites what you set by hand afterwards. The server log shows a line
-    "GiGwi website cards: filled N of 108 SKUs" and names any code it could not find a product for.
-  - Other brands: nothing changes.
-  - The website needs its own update (separate zip) to use these settings. Until then the website
-    keeps working exactly as today. Deploy this app zip FIRST.
+When the app starts, it deletes the generated copies in the storage bucket folders
+derived/trim-480/, derived/trim-600/ and derived/trim-1000/. Nothing uses them any more.
+NOT touched: your original product photos, banners, every other file, and the new 10% margin
+copies (derived/trim2-...). Photos are simply regenerated from the originals if ever needed.
+The Railway log shows one line: "Removed N old generated photo copies (X MB freed)".
 
-Changed files (complete files):
-  server/database.js
-  server/routes/products.js
-  server/routes/shop.js
-  client/src/pages/Products.jsx
-New files:
-  server/lib/gigwiWebCards.js
-  server/data/gigwiWebMap.json
+Changed file (complete file):
+  server/jobs/removeOldSmallPhotos.js
 
 HOW TO COPY (Windows). Unzip to a folder OUTSIDE the repo, then in cmd, inside pawvy-app-2 (repo root):
   xcopy "C:\path\to\unzipped\repo-files\*" . /E /Y
@@ -28,15 +16,13 @@ HOW TO COPY (Windows). Unzip to a folder OUTSIDE the repo, then in cmd, inside p
 1. Staging
   git checkout staging
   git pull
-  git status          <- should list ONLY the 4 changed files above (plus the 2 new files as untracked)
+  git status          <- should list ONLY the 1 file above as modified
   git add -A
-  git commit -m "GiGwi website categories in Shop Settings"
+  git commit -m "Remove old generated photo copies (4% margin set)"
   git push origin staging
+  (staging has its own bucket? If staging shares the live bucket, this already clears it for both.)
 
-2. Check on staging: open Products & Pricing, search a GiGwi product, click Shop. The GiGwi website page
-   section should show its category and card already filled in.
-
-3. Merge to main (after staging looks right)
+2. Merge to main (after staging looks right)
   git checkout main
   git pull
   git merge staging
