@@ -10,7 +10,7 @@ const { localDateStr } = require('../utils/dates');
 // Month-end files for the accountants (OTCM), Dec 2026.
 // They import invoices straight into QuickBooks Online, so the column names and
 // formats below follow the two template files OTCM sent, exactly:
-//   • one row per invoice line; invoice details only on an invoice's first row
+//   • one row per invoice line; invoice details (number, customer, dates, currency) repeated on EVERY row (OTCM, Dec 2026)
 //   • one item per brand ("Better Bone Sales"), product in the description
 //   • tax code "No Tax", tax amount 0.00 (entity is not GST registered)
 //   • dates d/m/yyyy, currency in the Currency column (MYR for Malaysia)
@@ -80,13 +80,12 @@ module.exports = function(db) {
       if (Math.abs(sum - r2(inv.total || 0)) > 0.011) {
         problems.push(`${inv.invoice_number}: lines add up to ${money(sum)} but the invoice total is ${money(inv.total || 0)}`);
       }
-      lines.forEach((l, idx) => {
-        const first = idx === 0;
+      lines.forEach((l) => {
         invRows.push([
-          first ? inv.invoice_number : '', first ? (inv.customer || '') : '', first ? dmy(inv.date) : '',
-          first ? dmy(inv.due_date || inv.date) : '', '', '', '',
+          inv.invoice_number, inv.customer || '', dmy(inv.date),
+          dmy(inv.due_date || inv.date), '', '', '',
           l.item, l.desc, l.qty, money(l.rate), money(l.amount), 'No Tax', '0.00',
-          first ? cur : '', '', '', '']);
+          cur, '', '', '']);
       });
     });
 

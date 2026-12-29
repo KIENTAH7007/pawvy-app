@@ -224,7 +224,7 @@ export default function MonthEnd() {
             <b style={{ color: 'var(--cream)' }}>How the files follow OTCM's answers</b><br/>
             · One item per brand, such as "Better Bone Sales", with the product in the description. Shipping and discounts are their own lines.<br/>
             · Tax code "No Tax", tax amount 0.00. Dates are d/m/yyyy. Malaysia invoices carry MYR in the Currency column.<br/>
-            · Invoice details appear on an invoice's first row only, as in OTCM's template. Payment Date and Payment Method stay empty there; payments are in file 3.<br/>
+            · Invoice number, customer, dates and currency are repeated on every line of an invoice, as OTCM asked. Payment Date and Payment Method stay empty there; payments are in file 3.<br/>
             · Statements of account (SOA) are not sales of their own, so the invoice file lists the invoices inside them. Credits on an SOA (the rebate credit note and one-off credits) become credit memos, each tied to one invoice in that SOA, and an SOA payment is recorded per invoice, net of those credits.<br/>
             · The invoice list is by invoice date; the payment list is by payment date. Item names used (Brand Sales, Shipping, Discount, Credit Note) must exist in QuickBooks.
           </div>
